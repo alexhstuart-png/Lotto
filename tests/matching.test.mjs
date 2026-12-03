@@ -142,6 +142,7 @@ test('syndicate share scales winnings: 1/15 of a $14.10 Div 9 is $0.94 a line', 
   assert.equal(estimateWinnings(winners, divisions).totalCents, 1410 + 1410 + 5495);
   assert.equal(estimateWinnings(winners, divisions, { held: 1, total: 1 }).totalCents, 8315);
   // 1 of 15 shares: each line is a fifteenth, rounded to the cent
+  // exact: 0.94 + 0.94 + 3.6633 = 5.5433 -> $5.54 for the ticket, rounded once
   const est = estimateWinnings(winners, divisions, { held: 1, total: 15 });
   assert.deepEqual(est.lines.map((l) => l.amountCents), [94, 94, 366]);
   assert.equal(est.totalCents, 554);
@@ -166,7 +167,20 @@ test('mixed ticket: each line banked at its own share', async () => {
   // games 1-2 on a 1/15 syndicate share, game 3 a full-price PowerPick line
   const shareByGame = new Map([[1, { held: 1, total: 15 }], [2, { held: 1, total: 15 }], [3, { held: 1, total: 1 }]]);
   const winners = [{ gameIndex: 1, division: 9 }, { gameIndex: 2, division: 9 }, { gameIndex: 3, division: 9 }];
+  // the 1/15 ticket pays 2 x 14.10 / 15 = 1.88 as one amount, split 94 + 94;
+  // the full line is exact
   const est = estimateWinnings(winners, divisions, (w) => shareByGame.get(w.gameIndex));
   assert.deepEqual(est.lines.map((l) => l.amountCents), [94, 94, 1410]);
   assert.equal(est.totalCents, 1598);
+  // 22 winning lines on a 1/15 share (8 x Div 8 at 24.10, 14 x Div 9 at 14.45):
+  // the Lott pays 395.10 / 15 = $26.34, not 22 separately rounded lines ($25.67)
+  const big = estimateWinnings(
+    [...Array(8)].map((_, i) => ({ gameIndex: i + 1, division: 8 })).concat([...Array(14)].map((_, i) => ({ gameIndex: 9 + i, division: 9 }))),
+    [{ division: 8, blocDividend: 24.1 }, { division: 9, blocDividend: 14.45 }],
+    { held: 1, total: 15 }
+  );
+  assert.equal(big.totalCents, 2634);
+  assert.equal(big.lines.filter((l) => l.amountCents === 161).length, 8);
+  assert.equal(big.lines.filter((l) => l.amountCents === 97).length, 2);
+  assert.equal(big.lines.filter((l) => l.amountCents === 96).length, 12);
 });

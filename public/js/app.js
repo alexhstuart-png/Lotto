@@ -731,26 +731,40 @@
 
   // ---------- My Tickets (admin's personal tracker) ----------
 
-  // Set for Life line: green = matched winning number, gold = matched bonus.
-  function sflGameLine(game, match, idx) {
+  // Games without a Powerball: Set for Life (7 numbers, 2 bonus) and
+  // Saturday Lotto (6 numbers, 2 supplementaries). Per game type: how many
+  // numbers a standard game has, the system-entry ceiling, the number range,
+  // and the result's extra balls (bonus/supplementary).
+  const PLAIN_GAMES = {
+    setforlife: { std: 7, max: 15, top: 44, extraKey: 'bonus', matchedExtra: 'matchedBonus', extraCount: 'bonusCount', tag: '+B',
+      label: '💠 Set for Life', lineHelp: 'Each line: 7 numbers 1-44 (8-15 for a system entry)',
+      resultHelp: 'Enter the 7 winning numbers then the 2 bonus numbers (9 numbers total):' },
+    saturday: { std: 6, max: 20, top: 45, extraKey: 'supps', matchedExtra: 'matchedSupps', extraCount: 'suppCount', tag: '+S',
+      label: '🟡 Saturday Lotto', lineHelp: 'Each line: 6 numbers 1-45 (7-20 for a system entry)',
+      resultHelp: 'Enter the 6 winning numbers then the 2 supplementary numbers (8 numbers total):' },
+  };
+
+  // Line for a game without a Powerball: green = matched winning number,
+  // gold = matched bonus / supplementary.
+  function plainGameLine(game, match, idx, cfg) {
     const won = new Set(match ? match.matchedNumbers : []);
-    const bonus = new Set(match ? match.matchedBonus : []);
+    const extra = new Set(match ? match[cfg.matchedExtra] || [] : []);
     const balls = game.numbers.map((n) =>
-      `<span class="ball${won.has(n) ? ' matched' : bonus.has(n) ? ' pb matched' : ''}">${n}</span>`
+      `<span class="ball${won.has(n) ? ' matched' : extra.has(n) ? ' pb matched' : ''}">${n}</span>`
     ).join('');
     const count = match
-      ? `<span class="match-count${match.isWinner ? ' hot' : ''}">${match.matchCount}${match.bonusCount ? '+B' : ''}</span>`
+      ? `<span class="match-count${match.isWinner ? ' hot' : ''}">${match.matchCount}${match[cfg.extraCount] ? cfg.tag : ''}</span>`
       : '';
-    const sys = game.numbers.length > 7 ? ' sys' : '';
+    const sys = game.numbers.length > cfg.std ? ' sys' : '';
     return `<div class="game-line${sys}">
-      <span class="gnum">${game.numbers.length > 7 ? 'S' + game.numbers.length : 'G' + idx}</span>${balls}${count}
+      <span class="gnum">${game.numbers.length > cfg.std ? 'S' + game.numbers.length : 'G' + idx}</span>${balls}${count}
     </div>`;
   }
 
-  function parseSflLine(line) {
+  function parsePlainLine(line, cfg) {
     const nums = line.trim().split(/[\s,:+]+/).filter(Boolean).map(Number);
     if (nums.some((n) => !Number.isInteger(n))) return null;
-    if (nums.length < 7 || nums.length > 15) return null;
+    if (nums.length < cfg.std || nums.length > cfg.max) return null;
     return { numbers: nums };
   }
 
@@ -758,21 +772,21 @@
     const data = await api('/admin/personal');
 
     const ticketCards = data.tickets.map((t) => {
-      const isSfl = t.game_type === 'setforlife';
+      const cfg = PLAIN_GAMES[t.game_type] || null; // null = Powerball
       const m = t.matching;
       const matchByIdx = new Map();
       if (m) for (const x of m.matches) matchByIdx.set(x.gameIndex, x);
       const lines = t.games.map((g, i) =>
-        isSfl
-          ? sflGameLine(g, matchByIdx.get(i + 1) || null, i + 1)
+        cfg
+          ? plainGameLine(g, matchByIdx.get(i + 1) || null, i + 1, cfg)
           : gameLine({ ...g, game_index: i + 1 }, matchByIdx.get(i + 1) || null)
       ).join('');
       const resultStrip = t.result ? `
         <div class="official-strip">
           <span class="lbl">Result${t.result_date ? ' — ' + esc(fmtDate(t.result_date)) : ''}</span>
           ${t.result.numbers.map((n) => `<span class="ball">${n}</span>`).join('')}
-          ${isSfl
-            ? t.result.bonus.map((n) => `<span class="ball pb">${n}</span>`).join('')
+          ${cfg
+            ? (t.result[cfg.extraKey] || []).map((n) => `<span class="ball pb">${n}</span>`).join('')
             : `<span class="ball pb">${t.result.powerball}</span>`}
         </div>` : '';
       const statusChipHtml = !t.result
@@ -788,7 +802,7 @@
       return `<div class="card">
         <div class="list-row" style="border:none;padding:0 0 6px">
           <div>
-            <div class="primary">${isSfl ? '💠 Set for Life' : '🎱 Powerball'} ${t.note ? '· ' + esc(t.note) : ''}</div>
+            <div class="primary">${cfg ? cfg.label : '🎱 Powerball'} ${t.note ? '· ' + esc(t.note) : ''}</div>
             <div class="secondary">${t.draw_date ? esc(fmtDate(t.draw_date)) : ''} · ${t.games.length} game(s) · ${shareLabel(t.shares_held ?? 1, t.shares_total ?? 1)}</div>
           </div>
           ${statusChipHtml}
@@ -823,6 +837,7 @@
         <select id="pType">
           <option value="powerball">Powerball (7 mains 1-35 + PB, or PH)</option>
           <option value="setforlife">Set for Life (7 numbers 1-44)</option>
+          <option value="saturday">Saturday Lotto (6 numbers 1-45)</option>
         </select>
         <input id="pScanFile" type="file" accept="image/*" capture="environment" multiple style="display:none">
         <button class="btn secondary" id="pScanBtn" style="margin:6px 0 12px">📷 Scan ticket photo(s)</button>
@@ -875,7 +890,7 @@
           });
           const existing = new Set(ta.value.split('\n').map((l) => l.trim()).filter(Boolean));
           for (const g of out.games) {
-            const line = gameType === 'setforlife' ? g.numbers.join(' ') : gameToLine(g);
+            const line = gameType === 'powerball' ? gameToLine(g) : g.numbers.join(' ');
             if (existing.has(line)) continue;
             existing.add(line);
             ta.value = ta.value.trim() ? ta.value.trim() + '\n' + line : line;
@@ -888,12 +903,15 @@
 
     document.getElementById('pSaveBtn').addEventListener('click', async () => {
       const gameType = val('pType');
+      const cfg = PLAIN_GAMES[gameType] || null;
       const lines = val('pGames').split('\n').map((l) => l.trim()).filter(Boolean);
-      const games = lines.map((l) => gameType === 'setforlife' ? parseSflLine(l) : parseGameLine(l));
+      const games = lines.map((l) => cfg ? parsePlainLine(l, cfg) : parseGameLine(l));
       if (!games.length || games.some((g) => g === null)) {
-        msg('pMsg', gameType === 'setforlife'
-          ? 'Each line: 7 numbers 1-44 (8-15 for a system entry)'
-          : 'Each line: 7 mains then the Powerball (or PH)', false);
+        msg('pMsg', cfg ? cfg.lineHelp : 'Each line: 7 mains then the Powerball (or PH)', false);
+        return;
+      }
+      if (games.length > 50) {
+        msg('pMsg', 'A ticket holds at most 50 games — save the rest as another ticket', false);
         return;
       }
       try {
@@ -909,16 +927,20 @@
     });
 
     app.querySelectorAll('[data-presult]').forEach((btn) => btn.addEventListener('click', async () => {
-      const isSfl = btn.dataset.ptype === 'setforlife';
-      const input = prompt(isSfl
-        ? 'Enter the 7 winning numbers then the 2 bonus numbers (9 numbers total):'
-        : 'Enter the 7 winning numbers then the Powerball (8 numbers total):');
+      const cfg = PLAIN_GAMES[btn.dataset.ptype] || null;
+      const input = prompt(cfg ? cfg.resultHelp : 'Enter the 7 winning numbers then the Powerball (8 numbers total):');
       if (!input) return;
       const nums = input.trim().split(/[\s,:+]+/).filter(Boolean).map(Number);
+      // Optional: the published dividends, so winnings show in dollars.
+      const divText = prompt('Optional — paste the dividends as published ("Division 1 … $amount", one per division), or leave blank:');
+      if (divText === null) return;
+      const divisions = parseDividends(divText);
+      if (divisions === null) { alert('Could not read the dividends — paste the "Division 1 … $amount" list, or leave it blank'); return; }
       try {
-        const body = isSfl
-          ? { numbers: nums.slice(0, 7), bonus: nums.slice(7, 9) }
+        const body = cfg
+          ? { numbers: nums.slice(0, cfg.std), [cfg.extraKey]: nums.slice(cfg.std, cfg.std + 2) }
           : { numbers: nums.slice(0, 7), powerball: nums[7] };
+        if (divisions.length) body.divisions = divisions;
         await api(`/admin/personal/${btn.dataset.presult}/result`, { method: 'POST', body });
         render();
       } catch (e) { alert(e.message); }

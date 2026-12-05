@@ -37,7 +37,12 @@ conversions and demo-data removal.
    `/api/*`; admin role is verified server-side on every request. An admin
    can grant or remove admin access for any other member from the Admin
    screen (never their own, so there is always at least one admin).
-7. Per-member passwords: adding a member emails them a single-use
+7. The admin's **My Tickets** tab is a private tracker (no emails, no ledger)
+   for their own Powerball, Set for Life and Saturday Lotto entries: paste or
+   photo-scan the games, enter the result (and optionally the published
+   dividends) and every line is matched and the winnings totalled. A
+   Lotterywest Slikpik of up to 50 games is one ticket.
+8. Per-member passwords: adding a member emails them a single-use
    set-password link (7-day expiry); the admin can re-send it any time as a
    password reset. No open signup.
 

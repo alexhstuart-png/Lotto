@@ -26,6 +26,7 @@ import { runReminders } from '../../lib/reminders-runner.mjs';
 import { createInviteToken, verifyInviteToken, validatePassword } from '../../lib/invites.mjs';
 import { scanTicketImage } from '../../lib/ticket-scan.mjs';
 import { validateSflGame, validateSflResult, matchSflGame } from '../../lib/setforlife.mjs';
+import { validateSatGame, validateSatResult, matchSatGame } from '../../lib/saturday.mjs';
 import { estimateWinnings } from '../../lib/winnings-estimate.mjs';
 import { validateShare, applyShareCents } from '../../lib/shares.mjs';
 
@@ -509,7 +510,7 @@ async function adminScanTicket(session, req) {
     const result = await scanTicketImage({
       imageBase64: body.image,
       mediaType: typeof body.media_type === 'string' ? body.media_type : '',
-      gameType: body.game_type === 'setforlife' ? 'setforlife' : 'powerball',
+      gameType: personalGameType(body.game_type),
     });
     return json(result);
   } catch (e) {
@@ -636,6 +637,29 @@ async function adminPublishTicket(session, req, ticketId) {
   });
 }
 
+/**
+ * Optional official dividends from a request body: [{division, blocDividend
+ * (dollars), blocNumberOfWinners?}]. Absent/empty -> divisions null.
+ */
+function parseDivisions(input) {
+  if (input === undefined || input === null) return { ok: true, divisions: null };
+  if (!Array.isArray(input) || input.length > 9) return { ok: false, error: 'Invalid divisions' };
+  const seen = new Set();
+  const divisions = [];
+  for (const d of input) {
+    const division = Number.isInteger(d?.division) && d.division >= 1 && d.division <= 9 ? d.division : null;
+    const amount = typeof d?.blocDividend === 'number' && Number.isFinite(d.blocDividend)
+      && d.blocDividend >= 0 && d.blocDividend <= 1e9 ? Math.round(d.blocDividend * 100) / 100 : null;
+    if (division === null || amount === null || seen.has(division)) {
+      return { ok: false, error: 'Invalid divisions — each division 1-9 once with a dollar amount' };
+    }
+    seen.add(division);
+    const winners = Number.isInteger(d.blocNumberOfWinners) && d.blocNumberOfWinners >= 0 ? d.blocNumberOfWinners : null;
+    divisions.push({ division, blocDividend: amount, blocNumberOfWinners: winners });
+  }
+  return { ok: true, divisions: divisions.length ? divisions : null };
+}
+
 async function adminEnterResults(session, req) {
   const body = await readBody(req);
   const drawId = validateUuid(body.draw_id);
@@ -645,22 +669,9 @@ async function adminEnterResults(session, req) {
   // Optional official dividends (dollars per division, as published by the
   // Lott). When present, winning lines whose division has a dividend are
   // banked to the kitty automatically by the pipeline.
-  let divisions = null;
-  if (body.divisions !== undefined && body.divisions !== null) {
-    if (!Array.isArray(body.divisions) || body.divisions.length > 9) return err('Invalid divisions');
-    const seen = new Set();
-    divisions = [];
-    for (const d of body.divisions) {
-      const division = Number.isInteger(d?.division) && d.division >= 1 && d.division <= 9 ? d.division : null;
-      const amount = typeof d?.blocDividend === 'number' && Number.isFinite(d.blocDividend)
-        && d.blocDividend >= 0 && d.blocDividend <= 1e9 ? Math.round(d.blocDividend * 100) / 100 : null;
-      if (division === null || amount === null || seen.has(division)) return err('Invalid divisions — each division 1-9 once with a dollar amount');
-      seen.add(division);
-      const winners = Number.isInteger(d.blocNumberOfWinners) && d.blocNumberOfWinners >= 0 ? d.blocNumberOfWinners : null;
-      divisions.push({ division, blocDividend: amount, blocNumberOfWinners: winners });
-    }
-    if (divisions.length === 0) divisions = null;
-  }
+  const dv = parseDivisions(body.divisions);
+  if (!dv.ok) return err(dv.error);
+  const { divisions } = dv;
   const outcome = await saveResultsAndProcess({
     drawId, numbers: v.numbers, powerball: v.powerball, divisions,
     actorId: session.memberId,
@@ -782,18 +793,27 @@ async function adminAnnounceWin(session, req) {
 
 // ---------------------------------------------------------------------------
 // Personal tickets (My Tickets tab): admin-only private tracker for the
-// admin's own Powerball / Set for Life entries. No emails, no ledger.
+// admin's own Powerball / Set for Life / Saturday Lotto entries. No emails,
+// no ledger.
 // ---------------------------------------------------------------------------
+
+const PERSONAL_GAME_TYPES = ['powerball', 'setforlife', 'saturday'];
+/** Normalise a requested game type; anything unknown is Powerball. */
+function personalGameType(value) {
+  return PERSONAL_GAME_TYPES.includes(value) ? value : 'powerball';
+}
 
 function validatePersonalGames(gameType, games) {
   if (!Array.isArray(games) || games.length < 1 || games.length > 50) return null;
   const out = [];
   for (const g of games) {
-    const v = gameType === 'setforlife' ? validateSflGame(g) : validateGame(g);
+    const v = gameType === 'setforlife' ? validateSflGame(g)
+      : gameType === 'saturday' ? validateSatGame(g)
+      : validateGame(g);
     if (!v.ok) return null;
-    out.push(gameType === 'setforlife'
-      ? { numbers: v.numbers }
-      : { numbers: v.numbers, powerball: v.powerball, powerhit: v.powerhit });
+    out.push(gameType === 'powerball'
+      ? { numbers: v.numbers, powerball: v.powerball, powerhit: v.powerhit }
+      : { numbers: v.numbers });
   }
   return out;
 }
@@ -802,8 +822,8 @@ function matchPersonal(ticket) {
   if (!ticket.result) return null;
   const matches = ticket.games.map((g, i) => ({
     gameIndex: i + 1,
-    ...(ticket.game_type === 'setforlife'
-      ? matchSflGame(g, ticket.result)
+    ...(ticket.game_type === 'setforlife' ? matchSflGame(g, ticket.result)
+      : ticket.game_type === 'saturday' ? matchSatGame(g, ticket.result)
       : matchGame(g, ticket.result)),
   }));
   const winners = matches.filter((m) => m.isWinner);
@@ -841,7 +861,7 @@ async function personalList(session) {
 
 async function personalCreate(session, req) {
   const body = await readBody(req);
-  const gameType = body.game_type === 'setforlife' ? 'setforlife' : 'powerball';
+  const gameType = personalGameType(body.game_type);
   const games = validatePersonalGames(gameType, body.games);
   if (!games) return err('Invalid games for that game type');
   const drawDate = body.draw_date ? validateDate(body.draw_date) : null;
@@ -875,11 +895,21 @@ async function personalSetResult(session, req, id) {
     const v = validateSflResult({ numbers: body.numbers, bonus: body.bonus });
     if (!v.ok) return err(v.error);
     result = { numbers: v.numbers, bonus: v.bonus };
+  } else if (ticket.game_type === 'saturday') {
+    const v = validateSatResult({ numbers: body.numbers, supps: body.supps });
+    if (!v.ok) return err(v.error);
+    result = { numbers: v.numbers, supps: v.supps };
   } else {
     const v = validateResult({ numbers: body.numbers, powerball: body.powerball });
     if (!v.ok) return err(v.error);
     result = { numbers: v.numbers, powerball: v.powerball };
   }
+  // Optional official dividends: with them, winnings are computed from the
+  // published amounts (display only — personal tickets never touch the kitty).
+  const dv = parseDivisions(body.divisions);
+  if (!dv.ok) return err(dv.error);
+  if (dv.divisions) result.divisions = dv.divisions;
+  else if (ticket.result?.divisions) result.divisions = ticket.result.divisions; // re-saving numbers keeps dividends
   const resultDate = body.result_date ? validateDate(body.result_date) : null;
   const updated = must(
     await supabase().from(T('personal_tickets'))

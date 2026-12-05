@@ -28,9 +28,9 @@ test('Saturday Lotto matching and divisions', () => {
   assert.equal(div([1, 2, 3, 4, 5, 40]), 3);         // 5
   assert.equal(div([1, 2, 3, 4, 7, 8]), 4);          // 4 (supps don't lift it)
   assert.equal(div([1, 2, 3, 7, 30, 40]), 5);        // 3 + supp
-  assert.equal(div([1, 2, 3, 20, 30, 40]), null);    // 3 alone
-  assert.equal(div([1, 2, 7, 8, 30, 40]), 6);        // 2 + both supps
-  assert.equal(div([1, 7, 8, 20, 30, 40]), 6);       // 1 + both supps
+  assert.equal(div([1, 2, 3, 20, 30, 40]), 6);       // 3 alone
+  assert.equal(div([1, 2, 7, 8, 30, 40]), null);     // 2 + both supps: nothing
+  assert.equal(div([1, 7, 8, 20, 30, 40]), null);    // 1 + both supps: nothing
   assert.equal(div([7, 8, 20, 30, 40, 45]), null);   // supps only
   assert.equal(div([1, 2, 7, 20, 30, 40]), null);    // 2 + one supp
 

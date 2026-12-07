@@ -854,7 +854,8 @@ async function personalList(session) {
   const rows = must(
     await supabase().from(T('personal_tickets')).select('*')
       .eq('owner_id', session.memberId)
-      .order('created_at', { ascending: false }).limit(50)
+      .order('draw_date', { ascending: false, nullsFirst: false })
+      .order('created_at', { ascending: false }).limit(200)
   );
   const tickets = [];
   for (const t of rows) {

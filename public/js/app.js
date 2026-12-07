@@ -19,6 +19,14 @@
   const rememberAdminOpen = () => {
     try { localStorage.setItem(ADMIN_OPEN_KEY, JSON.stringify([...adminOpen])); } catch { /* ignore */ }
   };
+  // My Tickets: tickets sit under a header per draw day; which days you have
+  // open is remembered on this device too.
+  const MINE_OPEN_KEY = 'lotto.mineOpen';
+  const mineOpen = new Set();
+  try { JSON.parse(localStorage.getItem(MINE_OPEN_KEY) || '[]').forEach((k) => mineOpen.add(k)); } catch { /* ignore */ }
+  const rememberMineOpen = () => {
+    try { localStorage.setItem(MINE_OPEN_KEY, JSON.stringify([...mineOpen])); } catch { /* ignore */ }
+  };
 
   // ---------- utilities ----------
 
@@ -777,7 +785,7 @@
   views.mine = async () => {
     const data = await api('/admin/personal');
 
-    const ticketCards = data.tickets.map((t) => {
+    const ticketCard = (t) => {
       const cfg = PLAIN_GAMES[t.game_type] || null; // null = Powerball
       const m = t.matching;
       const matchByIdx = new Map();
@@ -821,6 +829,42 @@
           <button class="btn small danger" data-pdel="${t.id}">Delete</button>
         </div>
       </div>`;
+    };
+
+    // One header per draw day (Mon..Sun, undated last); tap a day to open its
+    // tickets. Within a day the newest draw is first, so this week's ticket
+    // sits above last week's.
+    const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+    const dayOf = (t) => {
+      if (!t.draw_date) return 'nodate';
+      const dow = new Date(t.draw_date + 'T12:00:00').getDay(); // 0 = Sunday
+      return DAYS[(dow + 6) % 7];
+    };
+    const byDay = new Map();
+    for (const t of data.tickets) {
+      const k = dayOf(t);
+      if (!byDay.has(k)) byDay.set(k, []);
+      byDay.get(k).push(t);
+    }
+    const today = new Date().toISOString().slice(0, 10);
+    const daySections = [...DAYS, 'nodate'].filter((k) => byDay.has(k)).map((k) => {
+      const list = byDay.get(k).slice().sort((a, b) =>
+        (b.draw_date || '').localeCompare(a.draw_date || '') || (b.created_at || '').localeCompare(a.created_at || ''));
+      const games = list.reduce((s, t) => s + t.games.length, 0);
+      const won = list.reduce((s, t) => s + (t.winnings_cents || 0), 0);
+      const waiting = list.filter((t) => !t.result).length;
+      const next = list.filter((t) => t.draw_date && t.draw_date >= today).map((t) => t.draw_date).sort()[0];
+      const sub = [
+        `${list.length} ticket${list.length === 1 ? '' : 's'} · ${games} game${games === 1 ? '' : 's'}`,
+        next ? `next ${fmtDate(next)}` : waiting ? `${waiting} awaiting result` : '',
+        won > 0 ? `won ${money(won)}` : '',
+      ].filter(Boolean).join(' · ');
+      const title = k === 'nodate' ? 'No draw date' : k;
+      return `
+      <details class="admin-section" data-day="${k}"${mineOpen.has(k) ? ' open' : ''}>
+        <summary><span class="title">${title}</span><span class="sub">${esc(sub)}</span></summary>
+        <div class="admin-body">${list.map(ticketCard).join('')}</div>
+      </details>`;
     }).join('');
 
     const myTotalWinnings = data.tickets.reduce((s, t) => s + (t.winnings_cents || 0), 0);
@@ -837,8 +881,9 @@
           </div>
         </div>
       </div>
-      <div class="card">
-        <h2>Add a ticket</h2>
+      <details class="admin-section" data-day="add"${mineOpen.has('add') ? ' open' : ''}>
+        <summary><span class="title">Add a ticket</span><span class="sub">Type it in or scan a photo</span></summary>
+        <div class="admin-body"><div class="card">
         <label>Game</label>
         <select id="pType">
           <option value="powerball">Powerball (7 mains 1-35 + PB, or PH)</option>
@@ -862,8 +907,16 @@
         </div>
         <div class="form-msg" id="pMsg"></div>
         <button class="btn" id="pSaveBtn">Save ticket</button>
-      </div>
-      ${ticketCards || '<div class="card"><p style="color:var(--muted)">No personal tickets yet — add one above.</p></div>'}`;
+        </div></div>
+      </details>
+      ${daySections || '<div class="card"><p style="color:var(--muted)">No personal tickets yet — add one above.</p></div>'}`;
+
+    app.querySelectorAll('details.admin-section[data-day]').forEach((el) => {
+      el.addEventListener('toggle', () => {
+        if (el.open) mineOpen.add(el.dataset.day); else mineOpen.delete(el.dataset.day);
+        rememberMineOpen();
+      });
+    });
 
     const val = (id) => document.getElementById(id).value;
     const msg = (id, text, ok) => {

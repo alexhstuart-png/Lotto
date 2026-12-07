@@ -736,15 +736,18 @@
   // numbers a standard game has, the system-entry ceiling, the number range,
   // and the result's extra balls (bonus/supplementary).
   const PLAIN_GAMES = {
-    setforlife: { std: 7, max: 15, top: 44, extraKey: 'bonus', matchedExtra: 'matchedBonus', extraCount: 'bonusCount', tag: '+B',
+    setforlife: { std: 7, max: 15, top: 44, extras: 2, extraKey: 'bonus', matchedExtra: 'matchedBonus', extraCount: 'bonusCount', tag: '+B',
       label: '💠 Set for Life', lineHelp: 'Each line: 7 numbers 1-44 (8-15 for a system entry)',
       resultHelp: 'Enter the 7 winning numbers then the 2 bonus numbers (9 numbers total):' },
-    saturday: { std: 6, max: 20, top: 45, extraKey: 'supps', matchedExtra: 'matchedSupps', extraCount: 'suppCount', tag: '+S',
+    saturday: { std: 6, max: 20, top: 45, extras: 2, extraKey: 'supps', matchedExtra: 'matchedSupps', extraCount: 'suppCount', tag: '+S',
       label: '🟡 Saturday Lotto', lineHelp: 'Each line: 6 numbers 1-45 (7-20 for a system entry)',
       resultHelp: 'Enter the 6 winning numbers then the 2 supplementary numbers (8 numbers total):' },
-    medley: { std: 6, max: 20, top: 45, extraKey: 'supps', matchedExtra: 'matchedSupps', extraCount: 'suppCount', tag: '+S',
+    medley: { std: 6, max: 20, top: 45, extras: 2, extraKey: 'supps', matchedExtra: 'matchedSupps', extraCount: 'suppCount', tag: '+S',
       label: '💰 Millionaire Medley', lineHelp: 'Each line: 6 numbers 1-45 (7-20 for a system entry)',
       resultHelp: 'Enter the 6 winning numbers then the 2 supplementary numbers (8 numbers total):' },
+    ozlotto: { std: 7, max: 20, top: 47, extras: 3, extraKey: 'supps', matchedExtra: 'matchedSupps', extraCount: 'suppCount', tag: '+S',
+      label: '🟣 Oz Lotto', lineHelp: 'Each line: 7 numbers 1-47 (8-20 for a system entry)',
+      resultHelp: 'Enter the 7 winning numbers then the 3 supplementary numbers (10 numbers total):' },
   };
 
   // Line for a game without a Powerball: green = matched winning number,
@@ -842,6 +845,7 @@
           <option value="setforlife">Set for Life (7 numbers 1-44)</option>
           <option value="saturday">Saturday Lotto (6 numbers 1-45)</option>
           <option value="medley">Millionaire Medley, Mon/Wed/Fri (6 numbers 1-45)</option>
+          <option value="ozlotto">Oz Lotto, Tuesday (7 numbers 1-47)</option>
         </select>
         <input id="pScanFile" type="file" accept="image/*" capture="environment" multiple style="display:none">
         <button class="btn secondary" id="pScanBtn" style="margin:6px 0 12px">📷 Scan ticket photo(s)</button>
@@ -942,7 +946,7 @@
       if (divisions === null) { alert('Could not read the dividends — paste the "Division 1 … $amount" list, or leave it blank'); return; }
       try {
         const body = cfg
-          ? { numbers: nums.slice(0, cfg.std), [cfg.extraKey]: nums.slice(cfg.std, cfg.std + 2) }
+          ? { numbers: nums.slice(0, cfg.std), [cfg.extraKey]: nums.slice(cfg.std, cfg.std + cfg.extras) }
           : { numbers: nums.slice(0, 7), powerball: nums[7] };
         if (divisions.length) body.divisions = divisions;
         await api(`/admin/personal/${btn.dataset.presult}/result`, { method: 'POST', body });

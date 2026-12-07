@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { validateSatGame, validateSatResult, matchSatGame } from '../lib/saturday.mjs';
+import { validateSatGame, validateSatResult, matchSatGame, matchMedleyGame } from '../lib/saturday.mjs';
 
 test('Saturday Lotto validation: 6 numbers 1-45, systems 7-20, results 6+2', () => {
   assert.equal(validateSatGame({ numbers: [2, 24, 25, 28, 29, 42] }).ok, true);
@@ -47,4 +47,19 @@ test('Saturday Lotto matching and divisions', () => {
   assert.equal(sys.matchCount, 6);
   // system 7 with 5 winning + a supp -> Division 2
   assert.equal(matchSatGame({ numbers: [1, 2, 3, 4, 5, 7, 40] }, result).division, 2);
+});
+
+test('Millionaire Medley divisions: Div 6 is 1 or 2 winning + both supps, 3 winning alone is nothing', () => {
+  const result = { numbers: [1, 2, 3, 4, 5, 6], supps: [7, 8] };
+  const div = (nums) => matchMedleyGame({ numbers: nums }, result).division;
+  assert.equal(div([1, 2, 3, 4, 5, 6]), 1);
+  assert.equal(div([1, 2, 3, 4, 5, 7]), 2);
+  assert.equal(div([1, 2, 3, 4, 5, 40]), 3);
+  assert.equal(div([1, 2, 3, 4, 7, 8]), 4);
+  assert.equal(div([1, 2, 3, 7, 30, 40]), 5);        // 3 + supp
+  assert.equal(div([1, 2, 3, 20, 30, 40]), null);    // 3 alone: nothing on Medley
+  assert.equal(div([1, 2, 7, 8, 30, 40]), 6);        // 2 + both supps
+  assert.equal(div([1, 7, 8, 20, 30, 40]), 6);       // 1 + both supps
+  assert.equal(div([1, 2, 7, 20, 30, 40]), null);    // 2 + one supp
+  assert.equal(div([7, 8, 20, 30, 40, 45]), null);   // supps only
 });

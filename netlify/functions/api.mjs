@@ -26,7 +26,7 @@ import { runReminders } from '../../lib/reminders-runner.mjs';
 import { createInviteToken, verifyInviteToken, validatePassword } from '../../lib/invites.mjs';
 import { scanTicketImage } from '../../lib/ticket-scan.mjs';
 import { validateSflGame, validateSflResult, matchSflGame } from '../../lib/setforlife.mjs';
-import { validateSatGame, validateSatResult, matchSatGame } from '../../lib/saturday.mjs';
+import { validateSatGame, validateSatResult, matchSatGame, matchMedleyGame } from '../../lib/saturday.mjs';
 import { estimateWinnings } from '../../lib/winnings-estimate.mjs';
 import { validateShare, applyShareCents } from '../../lib/shares.mjs';
 
@@ -793,11 +793,13 @@ async function adminAnnounceWin(session, req) {
 
 // ---------------------------------------------------------------------------
 // Personal tickets (My Tickets tab): admin-only private tracker for the
-// admin's own Powerball / Set for Life / Saturday Lotto entries. No emails,
-// no ledger.
+// admin's own Powerball / Set for Life / Saturday Lotto / Millionaire Medley
+// entries. No emails, no ledger.
 // ---------------------------------------------------------------------------
 
-const PERSONAL_GAME_TYPES = ['powerball', 'setforlife', 'saturday'];
+const PERSONAL_GAME_TYPES = ['powerball', 'setforlife', 'saturday', 'medley'];
+/** Saturday Lotto and Millionaire Medley share the 6-from-45 + 2 supps shape. */
+const isLotto6 = (t) => t === 'saturday' || t === 'medley';
 /** Normalise a requested game type; anything unknown is Powerball. */
 function personalGameType(value) {
   return PERSONAL_GAME_TYPES.includes(value) ? value : 'powerball';
@@ -808,7 +810,7 @@ function validatePersonalGames(gameType, games) {
   const out = [];
   for (const g of games) {
     const v = gameType === 'setforlife' ? validateSflGame(g)
-      : gameType === 'saturday' ? validateSatGame(g)
+      : isLotto6(gameType) ? validateSatGame(g)
       : validateGame(g);
     if (!v.ok) return null;
     out.push(gameType === 'powerball'
@@ -824,6 +826,7 @@ function matchPersonal(ticket) {
     gameIndex: i + 1,
     ...(ticket.game_type === 'setforlife' ? matchSflGame(g, ticket.result)
       : ticket.game_type === 'saturday' ? matchSatGame(g, ticket.result)
+      : ticket.game_type === 'medley' ? matchMedleyGame(g, ticket.result)
       : matchGame(g, ticket.result)),
   }));
   const winners = matches.filter((m) => m.isWinner);
@@ -895,7 +898,7 @@ async function personalSetResult(session, req, id) {
     const v = validateSflResult({ numbers: body.numbers, bonus: body.bonus });
     if (!v.ok) return err(v.error);
     result = { numbers: v.numbers, bonus: v.bonus };
-  } else if (ticket.game_type === 'saturday') {
+  } else if (isLotto6(ticket.game_type)) {
     const v = validateSatResult({ numbers: body.numbers, supps: body.supps });
     if (!v.ok) return err(v.error);
     result = { numbers: v.numbers, supps: v.supps };

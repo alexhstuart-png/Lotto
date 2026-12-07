@@ -38,7 +38,7 @@ conversions and demo-data removal.
    can grant or remove admin access for any other member from the Admin
    screen (never their own, so there is always at least one admin).
 7. The admin's **My Tickets** tab is a private tracker (no emails, no ledger)
-   for their own Powerball, Set for Life and Saturday Lotto entries: paste or
+   for their own Powerball, Set for Life, Saturday Lotto and Millionaire Medley entries: paste or
    photo-scan the games, enter the result (and optionally the published
    dividends) and every line is matched and the winnings totalled. A
    Lotterywest Slikpik of up to 50 games is one ticket.

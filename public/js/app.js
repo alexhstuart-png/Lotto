@@ -742,6 +742,9 @@
     saturday: { std: 6, max: 20, top: 45, extraKey: 'supps', matchedExtra: 'matchedSupps', extraCount: 'suppCount', tag: '+S',
       label: '🟡 Saturday Lotto', lineHelp: 'Each line: 6 numbers 1-45 (7-20 for a system entry)',
       resultHelp: 'Enter the 6 winning numbers then the 2 supplementary numbers (8 numbers total):' },
+    medley: { std: 6, max: 20, top: 45, extraKey: 'supps', matchedExtra: 'matchedSupps', extraCount: 'suppCount', tag: '+S',
+      label: '💰 Millionaire Medley', lineHelp: 'Each line: 6 numbers 1-45 (7-20 for a system entry)',
+      resultHelp: 'Enter the 6 winning numbers then the 2 supplementary numbers (8 numbers total):' },
   };
 
   // Line for a game without a Powerball: green = matched winning number,
@@ -838,6 +841,7 @@
           <option value="powerball">Powerball (7 mains 1-35 + PB, or PH)</option>
           <option value="setforlife">Set for Life (7 numbers 1-44)</option>
           <option value="saturday">Saturday Lotto (6 numbers 1-45)</option>
+          <option value="medley">Millionaire Medley, Mon/Wed/Fri (6 numbers 1-45)</option>
         </select>
         <input id="pScanFile" type="file" accept="image/*" capture="environment" multiple style="display:none">
         <button class="btn secondary" id="pScanBtn" style="margin:6px 0 12px">📷 Scan ticket photo(s)</button>

@@ -352,3 +352,33 @@ ol.steps li + li { margin-top: 4px; }
 .toggle:checked::after { transform: translateX(20px); }
 .toggle:disabled { opacity: 0.5; }
 .topbar .hbtn { min-height: 40px; }
+
+/* ---- Household type picker ---- */
+.typepick { display: grid; gap: 8px; margin-bottom: 14px; }
+.typepick button { display: flex; flex-direction: column; align-items: flex-start; text-align: left; min-height: 52px; padding: 8px 14px; border-radius: var(--radius-sm); border: 1px solid var(--line); background: var(--surface); color: inherit; font-weight: 600; }
+.typepick button span { font-weight: 400; font-size: 14px; color: var(--muted); }
+.typepick button[aria-pressed='true'] { border-color: var(--accent); background: var(--accent-soft); }
+
+/* ---- Visibility and busy plans ---- */
+.chip.busy { background: transparent; border: 1px dashed var(--person, var(--muted)); border-left-width: 3px; border-left-style: solid; color: var(--muted); font-style: italic; }
+.busy-label { font-style: italic; color: var(--muted); }
+.vis-hint { font-size: 13px; color: var(--muted); }
+
+/* ---- Who's home strip ---- */
+.whoshome { margin-bottom: 12px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 0 6px; }
+.whoshome-title { font-size: 13px; font-weight: 700; color: var(--muted); padding: 0 10px 6px; }
+.whoshome-scroll { overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; padding: 0 10px; }
+.whoshome-table { border-collapse: separate; border-spacing: 2px 3px; }
+.whoshome-table th { font-weight: 600; font-size: 11px; color: var(--muted); text-align: center; white-space: nowrap; }
+.whoshome-table thead th { vertical-align: bottom; }
+.whoshome-table thead th.today { color: var(--accent); }
+.whoshome-table th .wd, .whoshome-table th .dn { display: block; line-height: 1.1; }
+.whoshome-table th .dn { font-size: 12px; color: var(--text); }
+.whoshome-table thead th.today .dn { color: var(--accent); }
+.whoshome-name { position: sticky; left: 0; background: var(--surface); text-align: left !important; padding-right: 8px; font-size: 13px !important; color: var(--text) !important; z-index: 1; }
+.whoshome-name span + span { display: inline-block; max-width: 72px; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; margin-left: 4px; }
+.whoshome-cell { width: 30px; height: 30px; border-radius: 6px; border: 0; background: var(--surface-2); color: var(--muted); font-weight: 800; font-size: 12px; padding: 0; }
+.whoshome-cell.s-D { background: var(--shift-d); color: var(--shift-d-ink); }
+.whoshome-cell.s-N { background: var(--shift-n); color: #fff; }
+.whoshome-cell.s-O { background: var(--shift-o); color: var(--shift-o-ink); }
+.whoshome-cell.s-L { background: var(--shift-l); color: #fff; }

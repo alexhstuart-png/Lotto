@@ -1,8 +1,9 @@
 import { useState, type FormEvent } from 'react'
 import { describeRoster } from '../lib/roster'
 import type { Person } from '../lib/types'
+import { COPY, HOUSEHOLD_TYPES } from '../lib/copy'
 import { pushBlockedReason, subscribeToPush, unsubscribeFromPush } from '../lib/push'
-import { addPerson, effectiveSettings, PERSON_COLORS, registerPushSubscription, removePerson, renameHousehold, signOut, unregisterPushSubscription, updatePerson, updateSettings, type AppState } from '../state/store'
+import { addPerson, effectiveSettings, householdCopy, PERSON_COLORS, registerPushSubscription, removePerson, renameHousehold, setHouseholdType, showWhosHome, signOut, unregisterPushSubscription, updatePerson, updateSettings, type AppState } from '../state/store'
 import { showToast } from '../state/toast'
 import { RosterEditor } from './RosterEditor'
 
@@ -19,6 +20,7 @@ export function Settings({ state }: Props) {
   const [renameText, setRenameText] = useState('')
   const [confirmRemove, setConfirmRemove] = useState<string | null>(null)
   const rosterPerson = rosterFor ? state.people.find((p) => p.id === rosterFor) : undefined
+  const copy = householdCopy(state)
 
   async function add(e: FormEvent) {
     e.preventDefault()
@@ -43,7 +45,7 @@ export function Settings({ state }: Props) {
   }
 
   async function share() {
-    const text = `Join our SwingCal calendar. Open ${window.location.origin}, create an account, choose "Join with an invite code" and enter ${household.invite_code}`
+    const text = copy.shareText(window.location.origin, household.invite_code)
     if (navigator.share) {
       try {
         await navigator.share({ text })
@@ -59,7 +61,7 @@ export function Settings({ state }: Props) {
     <div>
       <section className="card" aria-labelledby="people-h">
         <h2 id="people-h">People</h2>
-        <p className="hint">Each person can have a roster. People with a login are your partners; the rest are family members you track for them.</p>
+        <p className="hint">{copy.peopleHint}</p>
         <ul className="people">
           {state.people.map((p) => (
             <li key={p.id}>
@@ -134,8 +136,8 @@ export function Settings({ state }: Props) {
       <GratitudeSettings state={state} />
 
       <section className="card" aria-labelledby="invite-h">
-        <h2 id="invite-h">Invite your partner</h2>
-        <p className="hint">They create their own login, then choose "Join with an invite code" and enter this code.</p>
+        <h2 id="invite-h">{copy.inviteHeading}</h2>
+        <p className="hint">{copy.inviteHint}</p>
         <div className="invite">
           <div className="code" aria-label="Invite code">
             {household.invite_code}
@@ -150,13 +152,31 @@ export function Settings({ state }: Props) {
       </section>
 
       <section className="card" aria-labelledby="calname-h">
-        <h2 id="calname-h">Calendar name</h2>
-        <form className="row" onSubmit={saveCalName}>
+        <h2 id="calname-h">Calendar</h2>
+        <form className="row" onSubmit={saveCalName} style={{ marginBottom: 12 }}>
           <input className="input grow" aria-label="Calendar name" maxLength={80} value={calName} onChange={(e) => setCalName(e.target.value)} />
           <button type="submit" className="btn btn-primary" disabled={!calName.trim() || calName.trim() === household.name}>
             Save
           </button>
         </form>
+        <div className="label" style={{ marginBottom: 6 }}>
+          Who is this calendar for?
+        </div>
+        <div className="typepick" role="group" aria-label="Calendar type">
+          {HOUSEHOLD_TYPES.map((t) => (
+            <button key={t} type="button" aria-pressed={household.type === t} onClick={() => household.type !== t && void setHouseholdType(t)}>
+              {COPY[t].typeLabel}
+              <span>{COPY[t].typeHint}</span>
+            </button>
+          ))}
+        </div>
+        <div className="switch">
+          <label htmlFor="whoshome">
+            {copy.whosHomeLabel} strip
+            <span className="small muted">{copy.whosHomeHint}</span>
+          </label>
+          <input id="whoshome" type="checkbox" className="toggle" role="switch" checked={showWhosHome(state)} onChange={(e) => void updateSettings({ show_whos_home: e.target.checked })} />
+        </div>
       </section>
 
       <section className="card" aria-labelledby="install-h">
@@ -198,6 +218,7 @@ export function Settings({ state }: Props) {
 
 function GratitudeSettings({ state }: { state: AppState }) {
   const s = effectiveSettings(state)
+  const copy = householdCopy(state)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
   const [time, setTime] = useState(s.reminder_time)
@@ -227,7 +248,7 @@ function GratitudeSettings({ state }: { state: AppState }) {
   return (
     <section className="card" aria-labelledby="grat-settings-h">
       <h2 id="grat-settings-h">Gratitude</h2>
-      <p className="hint">Each evening SwingCal asks for two things you were grateful for. Entries are private unless you choose to share them with your partner.</p>
+      <p className="hint">{copy.gratitudeIntro}</p>
       {blocked && !s.reminders_on && <p className="hint">{blocked}</p>}
       <div className="switch">
         <label htmlFor="rem-on">
@@ -255,8 +276,8 @@ function GratitudeSettings({ state }: { state: AppState }) {
       </div>
       <div className="switch">
         <label htmlFor="share-g">
-          Share with my partner
-          <span className="small muted">They can read your two things on each day</span>
+          {copy.gratitudeShareLabel}
+          <span className="small muted">{copy.gratitudeShareHint}</span>
         </label>
         <input id="share-g" type="checkbox" className="toggle" role="switch" checked={s.share_gratitude} onChange={(e) => void updateSettings({ share_gratitude: e.target.checked })} />
       </div>

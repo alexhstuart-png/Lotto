@@ -6,6 +6,7 @@
 import type { RealtimeChannel, Session, User } from '@supabase/supabase-js'
 import { useSyncExternalStore } from 'react'
 import * as api from '../lib/api'
+import { copyFor, whosHomeDefault, type Copy, type HouseholdType } from '../lib/copy'
 import { loadRangeForYear, ymOf } from '../lib/dates'
 import { deviceTimeZone, localNow, whichSummaryIsDue, type DueSummary, type GratitudeEntry } from '../lib/gratitude'
 import { overrideKey, type Roster, type Shift } from '../lib/roster'
@@ -272,12 +273,13 @@ async function mutate(apply: (s: AppState) => Partial<AppState>, write: () => Pr
 
 export function addEvent(input: EventInput): Promise<boolean> {
   const household = state.household
-  if (!household) return Promise.resolve(false)
+  const user = state.user
+  if (!household || !user) return Promise.resolve(false)
   const id = crypto.randomUUID()
-  const ev: CalEvent = { id, household_id: household.id, created_at: new Date().toISOString(), ...input }
+  const ev: CalEvent = { id, household_id: household.id, owner_id: user.id, created_at: new Date().toISOString(), ...input }
   return mutate(
     (s) => ({ events: sortEvents([...s.events, ev]) }),
-    () => api.insertEvent(household.id, id, input),
+    () => api.insertEvent(household.id, user.id, id, input),
   )
 }
 
@@ -399,12 +401,33 @@ export function renameHousehold(name: string): Promise<boolean> {
   )
 }
 
+export function setHouseholdType(type: HouseholdType): Promise<boolean> {
+  const household = state.household
+  if (!household) return Promise.resolve(false)
+  return mutate(
+    (s) => ({ household: s.household ? { ...s.household, type } : s.household }),
+    () => api.setHouseholdType(household.id, type),
+  )
+}
+
+/** Audience wording for the current household (family wording before one exists). */
+export function householdCopy(s: AppState): Copy {
+  return copyFor(s.household?.type)
+}
+
+/** Whether the who's home strip shows: the user's choice, else the type default. */
+export function showWhosHome(s: AppState): boolean {
+  const choice = s.settings?.show_whos_home
+  if (choice === true || choice === false) return choice
+  return whosHomeDefault(s.household?.type ?? 'family')
+}
+
 // ---------------------------------------------------------------------------
 // Onboarding and sign out
 // ---------------------------------------------------------------------------
 
-export async function createHousehold(name: string, myName: string): Promise<void> {
-  await api.createHousehold(name.trim(), myName.trim())
+export async function createHousehold(name: string, myName: string, type: HouseholdType): Promise<void> {
+  await api.createHousehold(name.trim(), myName.trim(), type)
   await loadHousehold()
 }
 
@@ -437,6 +460,7 @@ export function defaultSettings(userId: string): UserSettings {
     last_notified_date: null,
     last_month_summary_seen: null,
     last_year_memory_seen: null,
+    show_whos_home: null,
   }
 }
 

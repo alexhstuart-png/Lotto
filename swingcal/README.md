@@ -131,6 +131,8 @@ src/
   lib/roster.ts      roster maths and override resolution (tested)
   lib/gratitude.ts   local time in a zone, which summary is due, streaks, word counts (tested)
   lib/push.ts        Web Push permission and subscription in the browser
+  lib/copy.ts        all audience wording keyed by household type
+  lib/visibility.ts  what a viewer may see of a plan (tested)
   lib/supabase.ts    the one Supabase client, built from .env
   lib/api.ts         every query and RPC in one place
   lib/types.ts       row types
@@ -140,7 +142,8 @@ src/
   sw.ts              custom service worker: precache, offline shell, push notifications
   index.css          design tokens (light and dark) and all styling
 supabase/
-  migrations/        0001_init.sql (calendar), 0002_gratitude.sql (gratitude, settings, push, cron)
+  migrations/        0001_init.sql, 0002_gratitude.sql, 0004_household_types.sql
+  tests/             visibility_proof.sql (run in the SQL editor, rolls itself back)
   functions/         send-gratitude-reminders Edge Function
 ```
 
@@ -229,6 +232,38 @@ the calendar after the reminder time until the two things are written.
 
 Web Push on iOS needs iOS 16.4 or newer and the app added to the Home Screen.
 The Settings screen explains this when reminders are turned on in Safari.
+
+## Household types and private plans
+
+`cal_households.type` is `couple`, `family` or `housemates`
+(`supabase/migrations/0004_household_types.sql`). It is chosen when a calendar
+is started and can be changed in Settings. All audience wording lives in
+`src/lib/copy.ts`, keyed by type; components never hardcode "partner",
+"family" or "housemates".
+
+Plans carry `visibility` (`shared`, `busy`, `private`) and `owner_id`:
+
+- **shared**: everyone in the household sees and can edit it.
+- **busy**: others see only "Busy", the date, time and whose it is. The title
+  and note never leave the database: the `cal_events` select policy excludes
+  other members' busy rows, and `cal_busy_events(from, to)` returns them with
+  only id, household, person, dates, time and owner.
+- **private**: only the owner can see it.
+
+Plans created before this change have `owner_id` null and are treated as
+shared and editable by anyone in the household. A busy or private plan always
+has an owner, and ownership can never be moved to another user (trigger).
+
+`supabase/tests/visibility_proof.sql` proves the rules in the database: run it
+in the SQL editor after the migration. It creates two throwaway logins inside
+a transaction, checks that the second member cannot read a private plan or
+the title of a busy plan, cannot edit or delete them, and can edit but not
+hide a shared one, then rolls everything back and prints
+"visibility proof passed".
+
+The **who's home** strip above the month grid shows the next 14 days for
+every rostered person. It is on by default for housemates and off for couples
+and families; each user can toggle it in Settings (`cal_user_settings.show_whos_home`).
 
 ## Before selling
 

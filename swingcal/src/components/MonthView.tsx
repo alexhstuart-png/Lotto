@@ -1,8 +1,10 @@
 import { useCallback, useMemo } from 'react'
 import { formatTime, longDate, monthGrid, monthLabel, shortDate, todayISO, WEEKDAYS_MON, ymFrom } from '../lib/dates'
 import { effectiveShift, type Shift } from '../lib/roster'
+import { visibleEvent, type VisibleEvent } from '../lib/visibility'
 import type { CalEvent, Person } from '../lib/types'
-import { saveMonthNote, type AppState } from '../state/store'
+import { householdCopy, saveMonthNote, showWhosHome, type AppState } from '../state/store'
+import { WhosHome } from './WhosHome'
 import { GratitudeCard } from './GratitudeCard'
 import { ShiftTag } from './ShiftTag'
 import { useAutosaveText } from './useAutosave'
@@ -28,13 +30,21 @@ export function MonthView({ state, year, month0, onMove, onOpenDay, gratitudeDat
   const overrides = useMemo(() => new Map(Object.entries(state.overrides)), [state.overrides])
   const peopleById = useMemo(() => new Map(state.people.map((p) => [p.id, p])), [state.people])
   const ym = ymFrom(year, month0)
+  const copy = householdCopy(state)
+  const viewerId = state.user?.id ?? null
+  const peopleByUser = useMemo(() => new Map(state.people.filter((p) => p.user_id).map((p) => [p.user_id as string, p])), [state.people])
+  // Only what this viewer may see; busy plans become "Busy", private ones vanish.
+  const visible = useMemo(
+    () => state.events.map((e) => visibleEvent(e, viewerId)).filter((e): e is CalEvent & VisibleEvent => e !== null),
+    [state.events, viewerId],
+  )
 
   const eventsByDay = useMemo(() => {
     const first = grid[0][0].iso
     const last = grid[grid.length - 1][6].iso
-    const map = new Map<string, CalEvent[]>()
+    const map = new Map<string, (CalEvent & VisibleEvent)[]>()
     for (const row of grid) for (const c of row) map.set(c.iso, [])
-    for (const e of state.events) {
+    for (const e of visible) {
       const end = e.end_date ?? e.date
       if (end < first || e.date > last) continue
       for (const row of grid) {
@@ -44,7 +54,7 @@ export function MonthView({ state, year, month0, onMove, onOpenDay, gratitudeDat
       }
     }
     return map
-  }, [grid, state.events])
+  }, [grid, visible])
 
   const prev = () => (month0 === 0 ? onMove(year - 1, 11) : onMove(year, month0 - 1))
   const next = () => (month0 === 11 ? onMove(year + 1, 0) : onMove(year, month0 + 1))
@@ -54,13 +64,17 @@ export function MonthView({ state, year, month0, onMove, onOpenDay, gratitudeDat
   }
 
   const monthEvents = useMemo(
-    () => state.events.filter((e) => (e.end_date ?? e.date) >= `${ym}-01` && e.date <= `${ym}-31`),
-    [state.events, ym],
+    () => visible.filter((e) => (e.end_date ?? e.date) >= `${ym}-01` && e.date <= `${ym}-31`),
+    [visible, ym],
   )
+  /** The person a plan is about: its person, else its owner's own entry, else nobody. */
+  const whoFor = (e: CalEvent & VisibleEvent): Person | undefined =>
+    (e.person_id ? peopleById.get(e.person_id) : undefined) ?? (e.owner_id ? peopleByUser.get(e.owner_id) : undefined)
 
   return (
     <div>
       {promptDate && <GratitudeCard date={promptDate} onWrite={() => onWriteGratitude(promptDate)} />}
+      {showWhosHome(state) && <WhosHome state={state} onOpenDay={onOpenDay} />}
       <div className="month-head">
         <button type="button" className="btn btn-ghost btn-icon" onClick={prev} aria-label="Previous month">
           <Chevron dir="left" />
@@ -120,8 +134,8 @@ export function MonthView({ state, year, month0, onMove, onOpenDay, gratitudeDat
                       {dayEvents.slice(0, MAX_CHIPS).map((e) => (
                         <span
                           key={e.id}
-                          className="chip"
-                          style={{ '--person': e.person_id ? peopleById.get(e.person_id)?.color : undefined } as React.CSSProperties}
+                          className={`chip${e.busy ? ' busy' : ''}`}
+                          style={{ '--person': whoFor(e)?.color } as React.CSSProperties}
                         >
                           {e.title}
                         </span>
@@ -139,11 +153,11 @@ export function MonthView({ state, year, month0, onMove, onOpenDay, gratitudeDat
       <section className="section" aria-labelledby="agenda-h">
         <h3 id="agenda-h">Plans in {monthLabel(year, month0)}</h3>
         {monthEvents.length === 0 ? (
-          <div className="empty">Nothing planned yet. Tap a day to add something.</div>
+          <div className="empty">{copy.noPlans}</div>
         ) : (
           <ul className="agenda">
             {monthEvents.map((e) => {
-              const person = e.person_id ? peopleById.get(e.person_id) : undefined
+              const person = whoFor(e)
               return (
                 <li key={e.id}>
                   <button type="button" onClick={() => onOpenDay(e.date)} aria-label={`Open ${shortDate(e.date)}`}>
@@ -152,7 +166,7 @@ export function MonthView({ state, year, month0, onMove, onOpenDay, gratitudeDat
                       {e.end_date && e.end_date !== e.date ? <><br />to {shortDate(e.end_date)}</> : null}
                     </span>
                     <span className="what">
-                      <span className="title">
+                      <span className={`title${e.busy ? ' busy-label' : ''}`}>
                         {e.start_time ? `${formatTime(e.start_time)} ` : ''}
                         {e.title}
                       </span>
@@ -162,6 +176,7 @@ export function MonthView({ state, year, month0, onMove, onOpenDay, gratitudeDat
                           {person ? person.name : 'Everyone'}
                         </span>
                         {e.note ? ` · ${e.note}` : ''}
+                        {!e.busy && e.visibility !== 'shared' && e.mine ? ` · ${e.visibility === 'busy' ? 'Busy only' : 'Private'}` : ''}
                       </span>
                     </span>
                   </button>

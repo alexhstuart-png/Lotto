@@ -1,8 +1,11 @@
+import type { HouseholdType } from './copy'
 import type { Roster, Shift } from './roster'
+import type { Visibility } from './visibility'
 
 export interface Household {
   id: string
   name: string
+  type: HouseholdType
   invite_code: string
   created_at: string
 }
@@ -29,6 +32,9 @@ export interface CalEvent {
   start_time: string | null
   title: string
   note: string | null
+  visibility: Visibility
+  /** null on plans made before ownership existed: shared and editable by anyone */
+  owner_id: string | null
   created_at: string
 }
 
@@ -58,6 +64,7 @@ export type EventInput = {
   start_time: string | null
   title: string
   note: string | null
+  visibility: Visibility
 }
 
 export interface UserSettings {
@@ -72,6 +79,8 @@ export interface UserSettings {
   /** YYYY-MM */
   last_month_summary_seen: string | null
   last_year_memory_seen: number | null
+  /** null = default for the household type */
+  show_whos_home: boolean | null
 }
 
 export type UserSettingsPatch = Partial<Omit<UserSettings, 'user_id'>>

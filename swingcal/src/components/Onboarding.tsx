@@ -1,30 +1,39 @@
 import { useState, type FormEvent } from 'react'
+import { COPY, copyFor, HOUSEHOLD_TYPES, type HouseholdType } from '../lib/copy'
 import { createHousehold, joinHousehold, signOut } from '../state/store'
 
 type Mode = 'choose' | 'new' | 'join'
 
 export function Onboarding({ email }: { email: string | undefined }) {
   const [mode, setMode] = useState<Mode>('choose')
-  const [calName, setCalName] = useState('Our calendar')
+  const [type, setType] = useState<HouseholdType>('family')
+  const [calName, setCalName] = useState(copyFor('family').defaultCalendarName)
+  const [nameTouched, setNameTouched] = useState(false)
   const [myName, setMyName] = useState('')
   const [code, setCode] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const copy = copyFor(mode === 'new' ? type : null)
+
+  function pickType(t: HouseholdType) {
+    setType(t)
+    if (!nameTouched) setCalName(copyFor(t).defaultCalendarName)
+  }
 
   async function submit(e: FormEvent) {
     e.preventDefault()
     setError(null)
     if (!myName.trim()) {
-      setError('Tell us your name so your family can see who is who')
+      setError(`Tell us your name so your ${copy.others === 'partner' ? 'family' : copy.others} can see who is who`)
       return
     }
     setBusy(true)
     try {
       if (mode === 'new') {
         if (!calName.trim()) throw new Error('Give the calendar a name')
-        await createHousehold(calName, myName)
+        await createHousehold(calName, myName, type)
       } else {
-        if (code.trim().length < 6) throw new Error('Enter the invite code from your partner')
+        if (code.trim().length < 6) throw new Error('Enter the invite code you were sent')
         await joinHousehold(code, myName)
       }
     } catch (err) {
@@ -46,7 +55,7 @@ export function Onboarding({ email }: { email: string | undefined }) {
         </div>
         {mode === 'choose' && (
           <div className="stack">
-            <p className="hint">One calendar per family. Start a new one, or join the one your partner already made.</p>
+            <p className="hint">One calendar per home. Start a new one, or join one you have been invited to.</p>
             <button type="button" className="btn btn-primary btn-block" onClick={() => setMode('new')}>
               Start a new calendar
             </button>
@@ -62,10 +71,32 @@ export function Onboarding({ email }: { email: string | undefined }) {
           <form onSubmit={submit} noValidate>
             <h2>{mode === 'new' ? 'Start a new calendar' : 'Join a calendar'}</h2>
             {mode === 'new' ? (
-              <div className="field">
-                <label htmlFor="calName">Calendar name</label>
-                <input id="calName" className="input" maxLength={80} value={calName} onChange={(e) => setCalName(e.target.value)} />
-              </div>
+              <>
+                <div className="label" style={{ marginBottom: 6 }}>
+                  Who is this calendar for?
+                </div>
+                <div className="typepick" role="group" aria-label="Calendar type">
+                  {HOUSEHOLD_TYPES.map((t) => (
+                    <button key={t} type="button" aria-pressed={type === t} onClick={() => pickType(t)}>
+                      {COPY[t].typeLabel}
+                      <span>{COPY[t].typeHint}</span>
+                    </button>
+                  ))}
+                </div>
+                <div className="field">
+                  <label htmlFor="calName">Calendar name</label>
+                  <input
+                    id="calName"
+                    className="input"
+                    maxLength={80}
+                    value={calName}
+                    onChange={(e) => {
+                      setNameTouched(true)
+                      setCalName(e.target.value)
+                    }}
+                  />
+                </div>
+              </>
             ) : (
               <div className="field">
                 <label htmlFor="code">Invite code</label>

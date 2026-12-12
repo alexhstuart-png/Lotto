@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { daysInMonth, firstOfMonth, MONTHS, todayISO, weekdayMon } from '../lib/dates'
 import { effectiveShift, SHIFT_LABEL, type Shift } from '../lib/roster'
 import type { Person } from '../lib/types'
-import type { AppState } from '../state/store'
+import { householdCopy, type AppState } from '../state/store'
 import { Chevron } from './MonthView'
 import { ShiftTag } from './ShiftTag'
 
@@ -43,7 +43,7 @@ export function YearView({ state, year, onYear, onOpenMonth }: Props) {
           </div>
         </div>
       )}
-      {rostered.length === 0 && <p className="hint">No rosters yet. Set one up for a person in Settings to colour the year.</p>}
+      {rostered.length === 0 && <p className="hint">{householdCopy(state).noRosters}</p>}
       {person && (
         <div className="legend" aria-label="Legend">
           <span className="who">

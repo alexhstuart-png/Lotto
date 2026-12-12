@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import * as api from '../lib/api'
+import { copyFor } from '../lib/copy'
 import { finishRecovery } from '../state/store'
 
 type Mode = 'signin' | 'signup' | 'forgot' | 'reset'
@@ -14,7 +15,7 @@ function Brand() {
       <div className="brand-mark" aria-hidden="true">S</div>
       <div>
         <h1>SwingCal</h1>
-        <p>The shared calendar for shift and FIFO families</p>
+        <p>{copyFor(null).tagline}</p>
       </div>
     </div>
   )

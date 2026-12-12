@@ -1,8 +1,10 @@
 import { useCallback, useMemo, useState, type FormEvent } from 'react'
 import { formatTime, longDate, parseTimeFromText, shortDate } from '../lib/dates'
+import type { Copy } from '../lib/copy'
 import { effectiveShift, rosterShift, SHIFT_LABEL, type Shift } from '../lib/roster'
+import { isVisibility, lastVisibility, rememberVisibility, visibleEvent, VISIBILITY_LABEL, type VisibleEvent, type Visibility } from '../lib/visibility'
 import type { CalEvent, EventInput, Person } from '../lib/types'
-import { addEvent, editEvent, eventsOn, myEntryOn, removeEvent, saveDayNote, setShiftOverride, sharedEntriesOn, type AppState } from '../state/store'
+import { addEvent, editEvent, eventsOn, householdCopy, myEntryOn, removeEvent, saveDayNote, setShiftOverride, sharedEntriesOn, type AppState } from '../state/store'
 import { GratitudeSheet } from './GratitudeSheet'
 import { Sheet } from './Sheet'
 import { ShiftTag } from './ShiftTag'
@@ -18,8 +20,13 @@ const SHIFT_CHOICES: Shift[] = ['D', 'N', 'O', 'L']
 
 export function DaySheet({ state, iso, onClose }: Props) {
   const overrides = useMemo(() => new Map(Object.entries(state.overrides)), [state.overrides])
-  const events = useMemo(() => eventsOn(state.events, iso), [state.events, iso])
+  const viewerId = state.user?.id ?? null
+  const events = useMemo(
+    () => eventsOn(state.events, iso).map((e) => visibleEvent(e, viewerId)).filter((e): e is CalEvent & VisibleEvent => e !== null),
+    [state.events, iso, viewerId],
+  )
   const peopleById = useMemo(() => new Map(state.people.map((p) => [p.id, p])), [state.people])
+  const copy = householdCopy(state)
   const [editing, setEditing] = useState<string | null>(null)
   const [writing, setWriting] = useState(false)
   const mine = myEntryOn(state, iso)
@@ -32,7 +39,7 @@ export function DaySheet({ state, iso, onClose }: Props) {
         <h3 id="shifts-h" className="label">
           Shifts
         </h3>
-        {state.people.length === 0 && <p className="hint">Add people in Settings to roster their shifts.</p>}
+        {state.people.length === 0 && <p className="hint">{copy.noPeople}</p>}
         {state.people.map((p) => (
           <PersonShiftRow key={p.id} person={p} iso={iso} overrides={overrides} />
         ))}
@@ -48,8 +55,10 @@ export function DaySheet({ state, iso, onClose }: Props) {
             <PlanForm
               key={e.id}
               people={state.people}
+              copy={copy}
               initial={e}
               onCancel={() => setEditing(null)}
+              viewer={viewerId}
               onSave={async (input) => {
                 await editEvent(e.id, input)
                 setEditing(null)
@@ -59,18 +68,20 @@ export function DaySheet({ state, iso, onClose }: Props) {
             <div className="plan" key={e.id}>
               <div className="time">{e.start_time ? formatTime(e.start_time) : 'All day'}</div>
               <div className="body">
-                <div className="title">{e.title}</div>
+                <div className={`title${e.busy ? ' busy-label' : ''}`}>{e.title}</div>
                 <div className="who">
                   <span
                     className="dot"
-                    style={{ '--person': (e.person_id && peopleById.get(e.person_id)?.color) || 'var(--muted)' } as React.CSSProperties}
+                    style={{ '--person': ((e.person_id && peopleById.get(e.person_id)?.color) || (e.owner_id && peopleByUser.get(e.owner_id)?.color)) || 'var(--muted)' } as React.CSSProperties}
                     aria-hidden="true"
                   />
-                  {e.person_id ? peopleById.get(e.person_id)?.name ?? 'Someone' : 'Everyone'}
+                  {e.person_id ? peopleById.get(e.person_id)?.name ?? 'Someone' : e.owner_id && e.busy ? peopleByUser.get(e.owner_id)?.name ?? copy.otherPerson : 'Everyone'}
                   {e.end_date && e.end_date !== e.date ? ` · ${shortDate(e.date)} to ${shortDate(e.end_date)}` : ''}
+                  {!e.busy && e.visibility !== 'shared' ? ` · ${VISIBILITY_LABEL[e.visibility]}` : ''}
                 </div>
                 {e.note && <div className="note">{e.note}</div>}
               </div>
+              {e.editable && (
               <div className="actions">
                 <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEditing(e.id)} aria-label={`Edit ${e.title}`}>
                   Edit
@@ -85,10 +96,11 @@ export function DaySheet({ state, iso, onClose }: Props) {
                   Delete
                 </button>
               </div>
+              )}
             </div>
           ),
         )}
-        <QuickAdd iso={iso} people={state.people} />
+        <QuickAdd iso={iso} people={state.people} copy={copy} />
       </section>
 
       <DayNote iso={iso} remote={state.dayNotes[iso] ?? ''} />
@@ -119,7 +131,7 @@ export function DaySheet({ state, iso, onClose }: Props) {
           <div className="gday" key={g.id}>
             <div className="gwho">
               <span className="dot" style={{ '--person': peopleByUser.get(g.user_id)?.color ?? 'var(--muted)' } as React.CSSProperties} aria-hidden="true" />
-              {peopleByUser.get(g.user_id)?.name ?? 'Partner'}
+              {peopleByUser.get(g.user_id)?.name ?? copy.otherPerson}
             </div>
             <ol>
               <li>{g.item1}</li>
@@ -175,9 +187,24 @@ function PersonShiftRow({ person, iso, overrides }: { person: Person; iso: strin
   )
 }
 
-function QuickAdd({ iso, people }: { iso: string; people: Person[] }) {
+function VisibilityPicker({ id, value, onChange, copy }: { id: string; value: Visibility; onChange: (v: Visibility) => void; copy: Copy }) {
+  return (
+    <div className="field" style={{ marginBottom: 0 }}>
+      <label htmlFor={id}>Who can see it</label>
+      <select id={id} className="select" style={{ width: 'auto', minHeight: 36 }} value={value} onChange={(e) => isVisibility(e.target.value) && onChange(e.target.value)}>
+        <option value="shared">Shared with everyone</option>
+        <option value="busy">Busy only</option>
+        <option value="private">Private, just me</option>
+      </select>
+      <span className="vis-hint">{value === 'shared' ? 'Everyone sees the title and note' : value === 'busy' ? copy.busyHint : 'Only you see it'}</span>
+    </div>
+  )
+}
+
+function QuickAdd({ iso, people, copy }: { iso: string; people: Person[]; copy: Copy }) {
   const [text, setText] = useState('')
   const [who, setWho] = useState<string>('')
+  const [visibility, setVisibility] = useState<Visibility>(() => lastVisibility())
   const [showNote, setShowNote] = useState(false)
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
@@ -194,9 +221,11 @@ function QuickAdd({ iso, people }: { iso: string; people: Person[] }) {
       start_time: parsed.time,
       title: parsed.title.trim().slice(0, 140),
       note: note.trim() ? note.trim().slice(0, 2000) : null,
+      visibility,
     })
     setBusy(false)
     if (ok) {
+      rememberVisibility(visibility)
       setText('')
       setNote('')
       setShowNote(false)
@@ -232,6 +261,7 @@ function QuickAdd({ iso, people }: { iso: string; people: Person[] }) {
           ))}
         </select>
         {parsed.time && <span className="small muted">at {formatTime(parsed.time)}</span>}
+        <VisibilityPicker id={`vis-${iso}`} value={visibility} onChange={setVisibility} copy={copy} />
         {!showNote && (
           <button type="button" className="link" onClick={() => setShowNote(true)}>
             Add a note
@@ -250,13 +280,17 @@ function QuickAdd({ iso, people }: { iso: string; people: Person[] }) {
 
 function PlanForm({
   people,
+  copy,
   initial,
+  viewer,
   onSave,
   onCancel,
 }: {
   people: Person[]
+  copy: Copy
   initial: CalEvent
-  onSave: (input: EventInput) => Promise<void>
+  viewer: string | null
+  onSave: (input: Partial<EventInput>) => Promise<void>
   onCancel: () => void
 }) {
   const [title, setTitle] = useState(initial.title)
@@ -264,8 +298,11 @@ function PlanForm({
   const [who, setWho] = useState(initial.person_id ?? '')
   const [endDate, setEndDate] = useState(initial.end_date ?? '')
   const [note, setNote] = useState(initial.note ?? '')
+  const [visibility, setVisibility] = useState<Visibility>(initial.visibility)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // Only the owner can change who sees a plan; legacy plans with no owner stay shared.
+  const canChangeVisibility = initial.owner_id !== null && initial.owner_id === viewer
 
   async function submit(e: FormEvent) {
     e.preventDefault()
@@ -285,7 +322,9 @@ function PlanForm({
       start_time: time || null,
       title: title.trim().slice(0, 140),
       note: note.trim() ? note.trim().slice(0, 2000) : null,
+      ...(canChangeVisibility ? { visibility } : {}),
     })
+    if (canChangeVisibility) rememberVisibility(visibility)
     setBusy(false)
   }
 
@@ -316,6 +355,11 @@ function PlanForm({
         <label htmlFor={`ed-${initial.id}`}>Ends on (optional, for trips and leave)</label>
         <input id={`ed-${initial.id}`} className="input" type="date" min={initial.date} value={endDate} onChange={(e) => setEndDate(e.target.value)} />
       </div>
+      {canChangeVisibility && (
+        <div style={{ marginBottom: 10 }}>
+          <VisibilityPicker id={`evis-${initial.id}`} value={visibility} onChange={setVisibility} copy={copy} />
+        </div>
+      )}
       <div className="field">
         <label htmlFor={`n-${initial.id}`}>Note</label>
         <textarea id={`n-${initial.id}`} className="textarea" style={{ minHeight: 64 }} maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} />

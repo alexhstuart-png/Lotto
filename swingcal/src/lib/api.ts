@@ -4,6 +4,7 @@
  * failure; callers show it in a toast and refetch.
  */
 import type { RealtimeChannel } from '@supabase/supabase-js'
+import type { HouseholdType } from './copy'
 import type { GratitudeEntry } from './gratitude'
 import { normaliseRoster, type Roster, type Shift } from './roster'
 import { supabase, siteOrigin } from './supabase'
@@ -114,8 +115,8 @@ export async function fetchPeople(): Promise<Person[]> {
   return rows.map(toPerson)
 }
 
-export async function createHousehold(name: string, myName: string): Promise<string> {
-  const res = await supabase.rpc('cal_create_household', { p_name: name, p_my_name: myName })
+export async function createHousehold(name: string, myName: string, type: HouseholdType): Promise<string> {
+  const res = await supabase.rpc('cal_create_household', { p_name: name, p_my_name: myName, p_type: type })
   return check<string>(res, 'Could not create the calendar')
 }
 
@@ -128,6 +129,13 @@ export async function renameHousehold(id: string, name: string): Promise<void> {
   checkVoid(
     await supabase.from('cal_households').update({ name }).eq('id', id),
     'Could not rename the calendar',
+  )
+}
+
+export async function setHouseholdType(id: string, type: HouseholdType): Promise<void> {
+  checkVoid(
+    await supabase.from('cal_households').update({ type }).eq('id', id),
+    'Could not change the calendar type',
   )
 }
 
@@ -168,7 +176,7 @@ export interface RangeData {
 }
 
 export async function fetchRange(householdId: string, from: string, to: string): Promise<RangeData> {
-  const [ev, dn, ov] = await Promise.all([
+  const [ev, dn, ov, busy] = await Promise.all([
     supabase
       .from('cal_events')
       .select('*')
@@ -190,9 +198,14 @@ export async function fetchRange(householdId: string, from: string, to: string):
       .eq('household_id', householdId)
       .gte('date', from)
       .lte('date', to),
+    supabase.rpc('cal_busy_events', { p_from: from, p_to: to }),
   ])
+  // Busy plans of other members arrive without title or note; shape them as
+  // events so the rest of the app treats them uniformly.
+  const busyRows = check<Omit<CalEvent, 'title' | 'note' | 'visibility' | 'created_at'>[]>(busy, 'Could not load plans')
+  const busyEvents: CalEvent[] = busyRows.map((b) => ({ ...b, title: '', note: null, visibility: 'busy', created_at: '' }))
   return {
-    events: check<CalEvent[]>(ev, 'Could not load plans'),
+    events: [...check<CalEvent[]>(ev, 'Could not load plans'), ...busyEvents],
     dayNotes: check<DayNote[]>(dn, 'Could not load notes'),
     overrides: check<ShiftOverride[]>(ov, 'Could not load shifts'),
   }
@@ -222,9 +235,9 @@ export async function fetchMonthNotes(householdId: string, yms: string[]): Promi
 // Writes
 // ---------------------------------------------------------------------------
 
-export async function insertEvent(householdId: string, id: string, input: EventInput): Promise<void> {
+export async function insertEvent(householdId: string, ownerId: string, id: string, input: EventInput): Promise<void> {
   checkVoid(
-    await supabase.from('cal_events').insert({ id, household_id: householdId, ...input }),
+    await supabase.from('cal_events').insert({ id, household_id: householdId, owner_id: ownerId, ...input }),
     'Could not add that plan',
   )
 }

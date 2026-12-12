@@ -1,14 +1,20 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { AuthScreen } from './components/AuthScreen'
 import { DaySheet } from './components/DaySheet'
+import { GratitudeScreen } from './components/GratitudeScreen'
+import { GratitudeSheet } from './components/GratitudeSheet'
+import { HeartIcon } from './components/MonthView'
+import { SummaryScreen } from './components/SummaryScreen'
+import { backupPromptDue, deviceTimeZone, localNow } from './lib/gratitude'
 import { MonthView } from './components/MonthView'
 import { Onboarding } from './components/Onboarding'
 import { Settings } from './components/Settings'
 import { Toasts } from './components/Toasts'
 import { YearView } from './components/YearView'
-import { ensureYearLoaded, startStore, useAppState } from './state/store'
+import { checkDueSummary, effectiveSettings, ensureYearLoaded, markSummarySeen, myEntryOn, myGratitudeDates, startStore, useAppState, type DueSummaryWithEntries } from './state/store'
+import { showToast } from './state/toast'
 
-type View = 'month' | 'year' | 'settings'
+type View = 'month' | 'year' | 'settings' | 'gratitude'
 
 export default function App() {
   const state = useAppState((s) => s)
@@ -16,8 +22,46 @@ export default function App() {
   const [year, setYear] = useState(() => new Date().getFullYear())
   const [month0, setMonth0] = useState(() => new Date().getMonth())
   const [openDay, setOpenDay] = useState<string | null>(null)
+  // Opened from a notification (/?gratitude=today): go straight to today's entry.
+  const [writeDate, setWriteDate] = useState<string | null>(() => {
+    const params = new URLSearchParams(window.location.search)
+    if (params.get('gratitude') !== 'today') return null
+    window.history.replaceState(null, '', '/')
+    return localNow(new Date(), deviceTimeZone()).date
+  })
+  const [summary, setSummary] = useState<DueSummaryWithEntries | null>(null)
+  const summaryChecked = useRef(false)
+  // Ticks once a minute so the backup card appears when the reminder time passes while the app is open.
+  const [now, setNow] = useState(() => new Date())
 
-  useEffect(() => startStore(), [])
+  useEffect(() => {
+    const stop = startStore()
+    const timer = window.setInterval(() => setNow(new Date()), 60_000)
+    return () => {
+      stop()
+      window.clearInterval(timer)
+    }
+  }, [])
+
+  const settings = effectiveSettings(state)
+  const local = localNow(now, settings.timezone)
+  const gratitudeDates = myGratitudeDates(state)
+  const promptDate =
+    state.household && state.settingsLoaded && backupPromptDue(local, settings.reminders_on, settings.reminder_time, gratitudeDates.has(local.date))
+      ? local.date
+      : null
+
+  // Month summary or year memory on the first open that qualifies.
+  useEffect(() => {
+    if (!state.household || !state.settingsLoaded || summaryChecked.current) return
+    summaryChecked.current = true
+    checkDueSummary()
+      .then((due) => {
+        if (due) setSummary(due)
+      })
+      .catch((e: unknown) => showToast(e instanceof Error ? e.message : 'Could not load your summary'))
+  }, [state.household, state.settingsLoaded])
+
 
   useEffect(() => {
     if (state.household) ensureYearLoaded(year)
@@ -78,9 +122,33 @@ export default function App() {
         <span className="sync" aria-live="polite">
           {state.loading ? 'Syncing...' : ''}
         </span>
+        <button
+          type="button"
+          className="btn btn-ghost btn-icon hbtn"
+          aria-label="Gratitude"
+          aria-current={view === 'gratitude' ? 'page' : undefined}
+          style={{ color: view === 'gratitude' ? 'var(--accent)' : undefined }}
+          onClick={() => setView('gratitude')}
+        >
+          <span style={{ width: 22, height: 22, display: 'inline-block' }}>
+            <HeartIcon />
+          </span>
+        </button>
       </header>
       <main className="main">
-        {view === 'month' && <MonthView state={state} year={year} month0={month0} onMove={move} onOpenDay={setOpenDay} />}
+        {view === 'month' && (
+          <MonthView
+            state={state}
+            year={year}
+            month0={month0}
+            onMove={move}
+            onOpenDay={setOpenDay}
+            gratitudeDates={gratitudeDates}
+            promptDate={promptDate}
+            onWriteGratitude={setWriteDate}
+          />
+        )}
+        {view === 'gratitude' && <GratitudeScreen state={state} />}
         {view === 'year' && (
           <YearView
             state={state}
@@ -109,6 +177,16 @@ export default function App() {
         </button>
       </nav>
       {openDay && <DaySheet state={state} iso={openDay} onClose={closeDay} />}
+      {writeDate && <GratitudeSheet date={writeDate} existing={myEntryOn(state, writeDate)} onClose={() => setWriteDate(null)} />}
+      {summary && (
+        <SummaryScreen
+          {...summary}
+          onClose={() => {
+            void markSummarySeen(summary)
+            setSummary(null)
+          }}
+        />
+      )}
       <Toasts />
     </div>
   )

@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from 'react'
 import { describeRoster } from '../lib/roster'
 import type { Person } from '../lib/types'
-import { addPerson, PERSON_COLORS, removePerson, renameHousehold, signOut, updatePerson, type AppState } from '../state/store'
+import { pushBlockedReason, subscribeToPush, unsubscribeFromPush } from '../lib/push'
+import { addPerson, effectiveSettings, PERSON_COLORS, registerPushSubscription, removePerson, renameHousehold, signOut, unregisterPushSubscription, updatePerson, updateSettings, type AppState } from '../state/store'
 import { showToast } from '../state/toast'
 import { RosterEditor } from './RosterEditor'
 
@@ -130,6 +131,8 @@ export function Settings({ state }: Props) {
         </form>
       </section>
 
+      <GratitudeSettings state={state} />
+
       <section className="card" aria-labelledby="invite-h">
         <h2 id="invite-h">Invite your partner</h2>
         <p className="hint">They create their own login, then choose "Join with an invite code" and enter this code.</p>
@@ -191,6 +194,86 @@ export function Settings({ state }: Props) {
       {rosterPerson && <RosterEditor person={rosterPerson} onClose={() => setRosterFor(null)} />}
     </div>
   )
+}
+
+function GratitudeSettings({ state }: { state: AppState }) {
+  const s = effectiveSettings(state)
+  const [busy, setBusy] = useState(false)
+  const [message, setMessage] = useState<string | null>(null)
+  const [time, setTime] = useState(s.reminder_time)
+  const blocked = pushBlockedReason()
+
+  async function toggleReminders(on: boolean) {
+    setMessage(null)
+    setBusy(true)
+    try {
+      if (on) {
+        const keys = await subscribeToPush(import.meta.env.VITE_VAPID_PUBLIC_KEY ?? '')
+        await registerPushSubscription(keys.endpoint, keys.p256dh, keys.auth)
+        await updateSettings({ reminders_on: true })
+        setMessage(`Reminders are on. You will get a nudge at ${formatReminder(s.reminder_time)} if you have not written yet.`)
+      } else {
+        const endpoint = await unsubscribeFromPush()
+        if (endpoint) await unregisterPushSubscription(endpoint)
+        await updateSettings({ reminders_on: false })
+      }
+    } catch (e) {
+      setMessage(e instanceof Error ? e.message : 'Could not change reminders')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <section className="card" aria-labelledby="grat-settings-h">
+      <h2 id="grat-settings-h">Gratitude</h2>
+      <p className="hint">Each evening SwingCal asks for two things you were grateful for. Entries are private unless you choose to share them with your partner.</p>
+      {blocked && !s.reminders_on && <p className="hint">{blocked}</p>}
+      <div className="switch">
+        <label htmlFor="rem-on">
+          Daily reminder
+          <span className="small muted">A notification on this device</span>
+        </label>
+        <input id="rem-on" type="checkbox" className="toggle" role="switch" checked={s.reminders_on} disabled={busy} onChange={(e) => void toggleReminders(e.target.checked)} />
+      </div>
+      <div className="switch">
+        <label htmlFor="rem-time">
+          Reminder time
+          <span className="small muted">In your local time ({s.timezone})</span>
+        </label>
+        <input
+          id="rem-time"
+          type="time"
+          className="input"
+          style={{ width: 'auto' }}
+          value={time}
+          onChange={(e) => setTime(e.target.value)}
+          onBlur={() => {
+            if (/^\d{2}:\d{2}$/.test(time) && time !== s.reminder_time) void updateSettings({ reminder_time: time })
+          }}
+        />
+      </div>
+      <div className="switch">
+        <label htmlFor="share-g">
+          Share with my partner
+          <span className="small muted">They can read your two things on each day</span>
+        </label>
+        <input id="share-g" type="checkbox" className="toggle" role="switch" checked={s.share_gratitude} onChange={(e) => void updateSettings({ share_gratitude: e.target.checked })} />
+      </div>
+      {message && (
+        <p className={message.startsWith('Reminders are on') ? 'ok-text' : 'error-text'} role="status">
+          {message}
+        </p>
+      )}
+    </section>
+  )
+}
+
+function formatReminder(hhmm: string): string {
+  const [h, m] = hhmm.split(':').map(Number)
+  const mer = h >= 12 ? 'pm' : 'am'
+  const h12 = h % 12 === 0 ? 12 : h % 12
+  return m === 0 ? `${h12}${mer}` : `${h12}:${String(m).padStart(2, '0')}${mer}`
 }
 
 function ColorPicker({ person }: { person: Person }) {

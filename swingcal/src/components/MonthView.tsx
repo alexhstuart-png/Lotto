@@ -3,6 +3,7 @@ import { formatTime, longDate, monthGrid, monthLabel, shortDate, todayISO, WEEKD
 import { effectiveShift, type Shift } from '../lib/roster'
 import type { CalEvent, Person } from '../lib/types'
 import { saveMonthNote, type AppState } from '../state/store'
+import { GratitudeCard } from './GratitudeCard'
 import { ShiftTag } from './ShiftTag'
 import { useAutosaveText } from './useAutosave'
 
@@ -12,11 +13,16 @@ interface Props {
   month0: number
   onMove: (year: number, month0: number) => void
   onOpenDay: (iso: string) => void
+  /** dates (mine) that have a gratitude entry */
+  gratitudeDates: ReadonlySet<string>
+  /** when set, show the backup prompt card for this local date */
+  promptDate: string | null
+  onWriteGratitude: (date: string) => void
 }
 
 const MAX_CHIPS = 2
 
-export function MonthView({ state, year, month0, onMove, onOpenDay }: Props) {
+export function MonthView({ state, year, month0, onMove, onOpenDay, gratitudeDates, promptDate, onWriteGratitude }: Props) {
   const grid = useMemo(() => monthGrid(year, month0), [year, month0])
   const today = todayISO()
   const overrides = useMemo(() => new Map(Object.entries(state.overrides)), [state.overrides])
@@ -54,6 +60,7 @@ export function MonthView({ state, year, month0, onMove, onOpenDay }: Props) {
 
   return (
     <div>
+      {promptDate && <GratitudeCard date={promptDate} onWrite={() => onWriteGratitude(promptDate)} />}
       <div className="month-head">
         <button type="button" className="btn btn-ghost btn-icon" onClick={prev} aria-label="Previous month">
           <Chevron dir="left" />
@@ -81,6 +88,7 @@ export function MonthView({ state, year, month0, onMove, onOpenDay }: Props) {
                 .filter((x): x is { person: Person; shift: Shift } => x.shift !== null)
               const tint = shifts[0]?.shift
               const hasNote = Boolean(state.dayNotes[cell.iso])
+              const hasGratitude = gratitudeDates.has(cell.iso)
               const more = dayEvents.length - MAX_CHIPS
               return (
                 <button
@@ -89,8 +97,13 @@ export function MonthView({ state, year, month0, onMove, onOpenDay }: Props) {
                   key={cell.iso}
                   className={`cell${cell.inMonth ? '' : ' out'}${cell.iso === today ? ' today' : ''}${tint ? ` tint-${tint}` : ''}`}
                   onClick={() => onOpenDay(cell.iso)}
-                  aria-label={`${longDate(cell.iso)}${dayEvents.length ? `, ${dayEvents.length} plan${dayEvents.length === 1 ? '' : 's'}` : ''}${hasNote ? ', has a note' : ''}`}
+                  aria-label={`${longDate(cell.iso)}${dayEvents.length ? `, ${dayEvents.length} plan${dayEvents.length === 1 ? '' : 's'}` : ''}${hasNote ? ', has a note' : ''}${hasGratitude ? ', gratitude written' : ''}`}
                 >
+                  {hasGratitude && (
+                    <span className="gmark" aria-hidden="true">
+                      <HeartIcon />
+                    </span>
+                  )}
                   <div className="daynum">
                     <span>{cell.day}</span>
                     {hasNote && <span className="note-mark">Note</span>}
@@ -183,6 +196,14 @@ function MonthNotes({ ym, remote, label }: { ym: string; remote: string; label: 
         {status === 'saving' ? 'Saving...' : status === 'saved' ? 'Saved' : ''}
       </div>
     </section>
+  )
+}
+
+export function HeartIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">
+      <path d="M12 21s-7.5-4.6-9.5-9.2C1 7.9 3.6 4.5 7.1 4.5c1.9 0 3.5 1 4.9 2.6 1.4-1.6 3-2.6 4.9-2.6 3.5 0 6.1 3.4 4.6 7.3C19.5 16.4 12 21 12 21z" />
+    </svg>
   )
 }
 

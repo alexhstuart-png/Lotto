@@ -2,7 +2,8 @@ import { useCallback, useMemo, useState, type FormEvent } from 'react'
 import { formatTime, longDate, parseTimeFromText, shortDate } from '../lib/dates'
 import { effectiveShift, rosterShift, SHIFT_LABEL, type Shift } from '../lib/roster'
 import type { CalEvent, EventInput, Person } from '../lib/types'
-import { addEvent, editEvent, eventsOn, removeEvent, saveDayNote, setShiftOverride, type AppState } from '../state/store'
+import { addEvent, editEvent, eventsOn, myEntryOn, removeEvent, saveDayNote, setShiftOverride, sharedEntriesOn, type AppState } from '../state/store'
+import { GratitudeSheet } from './GratitudeSheet'
 import { Sheet } from './Sheet'
 import { ShiftTag } from './ShiftTag'
 import { useAutosaveText } from './useAutosave'
@@ -20,6 +21,10 @@ export function DaySheet({ state, iso, onClose }: Props) {
   const events = useMemo(() => eventsOn(state.events, iso), [state.events, iso])
   const peopleById = useMemo(() => new Map(state.people.map((p) => [p.id, p])), [state.people])
   const [editing, setEditing] = useState<string | null>(null)
+  const [writing, setWriting] = useState(false)
+  const mine = myEntryOn(state, iso)
+  const shared = sharedEntriesOn(state, iso)
+  const peopleByUser = useMemo(() => new Map(state.people.filter((p) => p.user_id).map((p) => [p.user_id as string, p])), [state.people])
 
   return (
     <Sheet title={longDate(iso)} onClose={onClose}>
@@ -87,6 +92,43 @@ export function DaySheet({ state, iso, onClose }: Props) {
       </section>
 
       <DayNote iso={iso} remote={state.dayNotes[iso] ?? ''} />
+
+      <section className="section" aria-labelledby="grat-h">
+        <h3 id="grat-h" className="label">
+          Gratitude
+        </h3>
+        {mine ? (
+          <div className="gday">
+            <div className="gwho">You</div>
+            <ol>
+              <li>{mine.item1}</li>
+              <li>{mine.item2}</li>
+            </ol>
+            <button type="button" className="link" onClick={() => setWriting(true)}>
+              Edit
+            </button>
+          </div>
+        ) : (
+          <div className="gday">
+            <button type="button" className="btn btn-sm" onClick={() => setWriting(true)}>
+              Write two things for this day
+            </button>
+          </div>
+        )}
+        {shared.map((g) => (
+          <div className="gday" key={g.id}>
+            <div className="gwho">
+              <span className="dot" style={{ '--person': peopleByUser.get(g.user_id)?.color ?? 'var(--muted)' } as React.CSSProperties} aria-hidden="true" />
+              {peopleByUser.get(g.user_id)?.name ?? 'Partner'}
+            </div>
+            <ol>
+              <li>{g.item1}</li>
+              <li>{g.item2}</li>
+            </ol>
+          </div>
+        ))}
+      </section>
+      {writing && <GratitudeSheet date={iso} existing={mine} onClose={() => setWriting(false)} />}
     </Sheet>
   )
 }

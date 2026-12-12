@@ -7,9 +7,10 @@ import type { RealtimeChannel, Session, User } from '@supabase/supabase-js'
 import { useSyncExternalStore } from 'react'
 import * as api from '../lib/api'
 import { loadRangeForYear, ymOf } from '../lib/dates'
+import { deviceTimeZone, localNow, whichSummaryIsDue, type DueSummary, type GratitudeEntry } from '../lib/gratitude'
 import { overrideKey, type Roster, type Shift } from '../lib/roster'
 import { supabase } from '../lib/supabase'
-import type { CalEvent, EventInput, Household, Person } from '../lib/types'
+import type { CalEvent, EventInput, Household, Person, UserSettings, UserSettingsPatch } from '../lib/types'
 import { showToast } from './toast'
 
 export type AuthStatus = 'loading' | 'signedOut' | 'signedIn' | 'recovery'
@@ -29,6 +30,11 @@ export interface AppState {
   monthNotes: Readonly<Record<string, string>>
   loadedYear: number | null
   loading: boolean
+  /** my entries plus shared partner entries for the loaded range */
+  gratitude: GratitudeEntry[]
+  /** null until loaded, or when the user has never saved settings */
+  settings: UserSettings | null
+  settingsLoaded: boolean
   /** bumped whenever a refetch completes, for "saved elsewhere" hints */
   version: number
 }
@@ -44,6 +50,9 @@ const initial: AppState = {
   monthNotes: {},
   loadedYear: null,
   loading: false,
+  gratitude: [],
+  settings: null,
+  settingsLoaded: false,
   version: 0,
 }
 
@@ -198,11 +207,13 @@ export async function refetch(year: number): Promise<void> {
       const [y, m] = cur.split('-').map(Number)
       cur = m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`
     }
-    const [fresh, people, range, monthNotes] = await Promise.all([
+    const [fresh, people, range, monthNotes, gratitude, settings] = await Promise.all([
       api.fetchHousehold(),
       api.fetchPeople(),
       api.fetchRange(household.id, from, to),
       api.fetchMonthNotes(household.id, yms),
+      api.fetchGratitude(household.id, from, to),
+      api.fetchMySettings(),
     ])
     if (!fresh) {
       // Our membership vanished (e.g. removed in another tab).
@@ -223,10 +234,14 @@ export async function refetch(year: number): Promise<void> {
       dayNotes,
       overrides,
       monthNotes: mn,
+      gratitude,
+      settings,
+      settingsLoaded: true,
       loadedYear: year,
       loading: false,
       version: s.version + 1,
     }))
+    void syncDeviceTimeZone()
   } catch (e) {
     showToast(errorText(e))
     set({ loading: false })
@@ -406,6 +421,164 @@ export async function signOut(): Promise<void> {
   } catch (e) {
     showToast(errorText(e))
   }
+}
+
+// ---------------------------------------------------------------------------
+// Gratitude
+// ---------------------------------------------------------------------------
+
+export function defaultSettings(userId: string): UserSettings {
+  return {
+    user_id: userId,
+    reminders_on: true,
+    reminder_time: '20:00',
+    timezone: deviceTimeZone(),
+    share_gratitude: false,
+    last_notified_date: null,
+    last_month_summary_seen: null,
+    last_year_memory_seen: null,
+  }
+}
+
+/** Settings with defaults filled in for a user who has never saved any. */
+export function effectiveSettings(s: AppState): UserSettings {
+  return s.settings ?? defaultSettings(s.user?.id ?? '')
+}
+
+let tzSynced = false
+
+/** Keep the stored time zone in step with the device, once per session. */
+async function syncDeviceTimeZone() {
+  if (tzSynced || !state.user) return
+  const tz = deviceTimeZone()
+  const current = effectiveSettings(state)
+  if (state.settings && state.settings.timezone === tz) {
+    tzSynced = true
+    return
+  }
+  tzSynced = true
+  try {
+    await api.upsertMySettings(state.user.id, { ...(state.settings ? {} : stripUserId(current)), timezone: tz })
+    set((s) => ({ settings: { ...effectiveSettings(s), timezone: tz } }))
+  } catch {
+    // Not worth a toast; the next refetch will try again.
+    tzSynced = false
+  }
+}
+
+function stripUserId(s: UserSettings): UserSettingsPatch {
+  const { user_id: _ignored, ...rest } = s
+  return rest
+}
+
+export function updateSettings(patch: UserSettingsPatch): Promise<boolean> {
+  const user = state.user
+  if (!user) return Promise.resolve(false)
+  const base = state.settings ? {} : stripUserId(effectiveSettings(state))
+  return mutate(
+    (s) => ({ settings: { ...effectiveSettings(s), ...patch } }),
+    () => api.upsertMySettings(user.id, { ...base, ...patch }),
+  )
+}
+
+export function myEntryOn(s: AppState, iso: string): GratitudeEntry | undefined {
+  return s.gratitude.find((g) => g.date === iso && g.user_id === s.user?.id)
+}
+
+export function sharedEntriesOn(s: AppState, iso: string): GratitudeEntry[] {
+  return s.gratitude.filter((g) => g.date === iso && g.user_id !== s.user?.id)
+}
+
+export function myGratitudeDates(s: AppState): Set<string> {
+  return new Set(s.gratitude.filter((g) => g.user_id === s.user?.id).map((g) => g.date))
+}
+
+export function saveGratitude(date: string, item1: string, item2: string): Promise<boolean> {
+  const household = state.household
+  const user = state.user
+  if (!household || !user) return Promise.resolve(false)
+  const existing = myEntryOn(state, date)
+  const id = existing?.id ?? crypto.randomUUID()
+  const now = new Date().toISOString()
+  const entry: GratitudeEntry = {
+    id,
+    user_id: user.id,
+    household_id: household.id,
+    date,
+    item1: item1.trim(),
+    item2: item2.trim(),
+    created_at: existing?.created_at ?? now,
+    updated_at: now,
+  }
+  return mutate(
+    (s) => ({ gratitude: [...s.gratitude.filter((g) => g.id !== id), entry].sort((a, b) => a.date.localeCompare(b.date)) }),
+    () => api.upsertGratitude(household.id, user.id, id, date, entry.item1, entry.item2),
+  )
+}
+
+export function removeGratitude(id: string): Promise<boolean> {
+  return mutate(
+    (s) => ({ gratitude: s.gratitude.filter((g) => g.id !== id) }),
+    () => api.deleteGratitude(id),
+  )
+}
+
+export async function registerPushSubscription(endpoint: string, p256dh: string, auth: string): Promise<void> {
+  if (!state.user) throw new Error('Sign in first')
+  await api.savePushSubscription(state.user.id, endpoint, p256dh, auth)
+}
+
+export async function unregisterPushSubscription(endpoint: string): Promise<void> {
+  await api.deletePushSubscription(endpoint)
+}
+
+export async function loadMyEntries(from: string, to: string): Promise<GratitudeEntry[]> {
+  if (!state.user) return []
+  return api.fetchMyGratitude(state.user.id, from, to)
+}
+
+/** Every date I have written on, oldest first. */
+export async function loadMyGratitudeDates(): Promise<string[]> {
+  if (!state.user) return []
+  return api.fetchMyGratitudeDates(state.user.id)
+}
+
+export type DueSummaryWithEntries =
+  | { kind: 'month'; ym: string; entries: GratitudeEntry[] }
+  | { kind: 'year'; year: number; entries: GratitudeEntry[] }
+
+/** Work out whether a month summary or year memory should greet the user now. */
+export async function checkDueSummary(): Promise<DueSummaryWithEntries | null> {
+  if (!state.user || !state.settingsLoaded) return null
+  const settings = effectiveSettings(state)
+  const dates = await loadMyGratitudeDates()
+  if (dates.length === 0) return null
+  const months = new Set(dates.map((d) => d.slice(0, 7)))
+  const years = new Set(dates.map((d) => Number(d.slice(0, 4))))
+  const due: DueSummary = whichSummaryIsDue({
+    todayLocal: localNow(new Date(), settings.timezone).date,
+    lastMonthSeen: settings.last_month_summary_seen,
+    lastYearSeen: settings.last_year_memory_seen,
+    monthHasEntries: (ym) => months.has(ym),
+    yearHasEntries: (y) => years.has(y),
+  })
+  if (!due) return null
+  if (due.kind === 'month') {
+    const entries = await loadMyEntries(`${due.ym}-01`, `${due.ym}-31`)
+    return { kind: 'month', ym: due.ym, entries }
+  }
+  const entries = await loadMyEntries(`${due.year}-01-01`, `${due.year}-12-31`)
+  return { kind: 'year', year: due.year, entries }
+}
+
+export function markSummarySeen(due: DueSummaryWithEntries): Promise<boolean> {
+  const settings = effectiveSettings(state)
+  if (due.kind === 'month') {
+    if (settings.last_month_summary_seen && settings.last_month_summary_seen >= due.ym) return Promise.resolve(true)
+    return updateSettings({ last_month_summary_seen: due.ym })
+  }
+  if (settings.last_year_memory_seen && settings.last_year_memory_seen >= due.year) return Promise.resolve(true)
+  return updateSettings({ last_year_memory_seen: due.year })
 }
 
 /** Helpers for views */

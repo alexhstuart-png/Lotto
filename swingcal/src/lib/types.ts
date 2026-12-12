@@ -59,3 +59,27 @@ export type EventInput = {
   title: string
   note: string | null
 }
+
+export interface UserSettings {
+  user_id: string
+  reminders_on: boolean
+  /** HH:MM */
+  reminder_time: string
+  /** IANA zone */
+  timezone: string
+  share_gratitude: boolean
+  last_notified_date: string | null
+  /** YYYY-MM */
+  last_month_summary_seen: string | null
+  last_year_memory_seen: number | null
+}
+
+export type UserSettingsPatch = Partial<Omit<UserSettings, 'user_id'>>
+
+export interface PushSubscriptionRow {
+  id: string
+  user_id: string
+  endpoint: string
+  p256dh: string
+  auth: string
+}

@@ -1,0 +1,5 @@
+# Only the parts of the Supabase CLI config SwingCal needs. `supabase init`
+# will add the rest if you run it; keep this block.
+[functions.send-gratitude-reminders]
+# The function checks its own bearer token (CRON_SECRET) instead of a user JWT.
+verify_jwt = false

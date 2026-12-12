@@ -36,6 +36,7 @@ Both are read at build time by Vite and are safe to expose in the browser.
 | ------------------------------- | --------------------------------------------------- |
 | `VITE_SUPABASE_URL`             | Supabase > Project Settings > API > Project URL      |
 | `VITE_SUPABASE_PUBLISHABLE_KEY` | Supabase > Project Settings > API Keys > Publishable |
+| `VITE_VAPID_PUBLIC_KEY`         | From `npx web-push generate-vapid-keys` (see below)  |
 
 Never put the secret (service role) key anywhere in this project. On Netlify,
 set the same two variables under Site configuration > Environment variables.
@@ -128,13 +129,19 @@ which `cal_people.user_id` can be updated to the new ids.
 src/
   lib/dates.ts       pure date helpers, Monday-start grids, time parsing
   lib/roster.ts      roster maths and override resolution (tested)
+  lib/gratitude.ts   local time in a zone, which summary is due, streaks, word counts (tested)
+  lib/push.ts        Web Push permission and subscription in the browser
   lib/supabase.ts    the one Supabase client, built from .env
   lib/api.ts         every query and RPC in one place
   lib/types.ts       row types
   state/store.ts     one store for the household: load, refetch, optimistic writes, live sync
   state/toast.ts     toast queue
   components/        AuthScreen, Onboarding, MonthView, DaySheet, YearView, Settings, RosterEditor, Sheet, Toasts
+  sw.ts              custom service worker: precache, offline shell, push notifications
   index.css          design tokens (light and dark) and all styling
+supabase/
+  migrations/        0001_init.sql (calendar), 0002_gratitude.sql (gratitude, settings, push, cron)
+  functions/         send-gratitude-reminders Edge Function
 ```
 
 Live sync: after every successful write the client sends a broadcast ping on
@@ -145,6 +152,83 @@ app shows a toast and refetches.
 
 Data loading: the viewed year plus two months either side is held in memory
 and refetched whenever the viewed year changes.
+
+## Gratitude reminders (Web Push)
+
+Each evening SwingCal asks "What are 2 things you were grateful for today?".
+Entries live in `cal_gratitude`, per user settings in `cal_user_settings` and
+browser push subscriptions in `cal_push_subscriptions`
+(`supabase/migrations/0002_gratitude.sql`). Pushes are sent by the Edge
+Function `send-gratitude-reminders`, which pg_cron calls every 5 minutes.
+
+### 1. Apply the migration
+
+Run `supabase/migrations/0002_gratitude.sql` in the SQL editor (or
+`supabase db push`). It enables `pg_cron` and `pg_net` and schedules the job
+`cal_gratitude_reminders` on `*/5 * * * *`. The job reads the function URL and
+a shared secret from Vault, so set those once:
+
+```sql
+select vault.create_secret('https://YOUR_REF.supabase.co/functions/v1', 'cal_functions_url');
+select vault.create_secret('PASTE_A_LONG_RANDOM_STRING', 'cal_cron_secret');
+```
+
+Generate the random string with `openssl rand -hex 32`.
+
+### 2. Generate VAPID keys
+
+```bash
+npx web-push generate-vapid-keys
+```
+
+Put the public key in `.env` and in Netlify as `VITE_VAPID_PUBLIC_KEY`
+(it is safe to expose). The private key goes only into function secrets.
+
+### 3. Set the function secrets and deploy
+
+```bash
+supabase login
+supabase link --project-ref YOUR_REF
+supabase secrets set \
+  VAPID_PUBLIC_KEY=... \
+  VAPID_PRIVATE_KEY=... \
+  VAPID_SUBJECT=mailto:you@yourdomain.com \
+  CRON_SECRET=THE_SAME_RANDOM_STRING_AS_IN_VAULT
+supabase functions deploy send-gratitude-reminders --no-verify-jwt
+```
+
+`SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` are provided to the function
+automatically; the service role key never leaves Supabase.
+
+Test it by hand:
+
+```bash
+curl -X POST https://YOUR_REF.supabase.co/functions/v1/send-gratitude-reminders \
+  -H "Authorization: Bearer THE_SAME_RANDOM_STRING_AS_IN_VAULT"
+```
+
+It answers with `{"sent":n,"users":n,"removed":n}`.
+
+### What the job does
+
+Every 5 minutes, for every user with reminders on, in that user's own time
+zone (saved from their device automatically):
+
+- **Daily**: once the clock passes their reminder time, if they have no entry
+  for today and have not been notified today, send "What are 2 things you were
+  grateful for today?". Tapping it opens the app on today's entry.
+- **Monthly**: on the 1st at the reminder time, if the previous month has
+  entries, also send "Your month in gratitude is ready."
+- Subscriptions that the push service reports as gone (404 or 410) are
+  deleted. `last_notified_date` stops repeat sends within the same day.
+
+If a notification is missed, the app shows a dismissible card at the top of
+the calendar after the reminder time until the two things are written.
+
+### iPhone
+
+Web Push on iOS needs iOS 16.4 or newer and the app added to the Home Screen.
+The Settings screen explains this when reminders are turned on in Safari.
 
 ## Before selling
 

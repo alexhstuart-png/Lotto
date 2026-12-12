@@ -4,6 +4,7 @@
  * failure; callers show it in a toast and refetch.
  */
 import type { RealtimeChannel } from '@supabase/supabase-js'
+import type { GratitudeEntry } from './gratitude'
 import { normaliseRoster, type Roster, type Shift } from './roster'
 import { supabase, siteOrigin } from './supabase'
 import type {
@@ -14,6 +15,8 @@ import type {
   MonthNote,
   Person,
   ShiftOverride,
+  UserSettings,
+  UserSettingsPatch,
 } from './types'
 
 export class ApiError extends Error {
@@ -323,4 +326,87 @@ export async function broadcastChange(channel: RealtimeChannel | null, clientId:
 export async function closeSyncChannel(channel: RealtimeChannel | null): Promise<void> {
   if (!channel) return
   await supabase.removeChannel(channel)
+}
+
+// ---------------------------------------------------------------------------
+// Gratitude
+// ---------------------------------------------------------------------------
+
+/** My entries plus those of household members who share, for a date range. */
+export async function fetchGratitude(householdId: string, from: string, to: string): Promise<GratitudeEntry[]> {
+  const res = await supabase
+    .from('cal_gratitude')
+    .select('*')
+    .eq('household_id', householdId)
+    .gte('date', from)
+    .lte('date', to)
+    .order('date', { ascending: true })
+  return check<GratitudeEntry[]>(res, 'Could not load gratitude entries')
+}
+
+/** Only my own entries, any range (used for month summaries and the year memory). */
+export async function fetchMyGratitude(userId: string, from: string, to: string): Promise<GratitudeEntry[]> {
+  const res = await supabase
+    .from('cal_gratitude')
+    .select('*')
+    .eq('user_id', userId)
+    .gte('date', from)
+    .lte('date', to)
+    .order('date', { ascending: true })
+  return check<GratitudeEntry[]>(res, 'Could not load gratitude entries')
+}
+
+/** Months (YYYY-MM) and years in which I have at least one entry. */
+export async function fetchMyGratitudeDates(userId: string): Promise<string[]> {
+  const res = await supabase.from('cal_gratitude').select('date').eq('user_id', userId).order('date', { ascending: true })
+  const rows = check<{ date: string }[]>(res, 'Could not load gratitude history')
+  return rows.map((r) => r.date)
+}
+
+export async function upsertGratitude(
+  householdId: string,
+  userId: string,
+  id: string,
+  date: string,
+  item1: string,
+  item2: string,
+): Promise<void> {
+  checkVoid(
+    await supabase
+      .from('cal_gratitude')
+      .upsert({ id, household_id: householdId, user_id: userId, date, item1, item2 }, { onConflict: 'user_id,date' }),
+    'Could not save your gratitude entry',
+  )
+}
+
+export async function deleteGratitude(id: string): Promise<void> {
+  checkVoid(await supabase.from('cal_gratitude').delete().eq('id', id), 'Could not delete that entry')
+}
+
+export async function fetchMySettings(): Promise<UserSettings | null> {
+  const res = await supabase.from('cal_user_settings').select('*').maybeSingle()
+  return check<UserSettings | null>(res, 'Could not load your settings')
+}
+
+export async function upsertMySettings(userId: string, patch: UserSettingsPatch): Promise<void> {
+  checkVoid(
+    await supabase.from('cal_user_settings').upsert({ user_id: userId, ...patch }, { onConflict: 'user_id' }),
+    'Could not save your settings',
+  )
+}
+
+export async function savePushSubscription(userId: string, endpoint: string, p256dh: string, auth: string): Promise<void> {
+  checkVoid(
+    await supabase
+      .from('cal_push_subscriptions')
+      .upsert({ user_id: userId, endpoint, p256dh, auth }, { onConflict: 'endpoint' }),
+    'Could not save the notification subscription',
+  )
+}
+
+export async function deletePushSubscription(endpoint: string): Promise<void> {
+  checkVoid(
+    await supabase.from('cal_push_subscriptions').delete().eq('endpoint', endpoint),
+    'Could not remove the notification subscription',
+  )
 }

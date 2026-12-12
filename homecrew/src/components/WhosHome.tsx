@@ -1,7 +1,8 @@
 import { useMemo } from 'react'
 import { addDays, eachDay, parseISO, todayISO, WEEKDAYS_MON, weekdayMon } from '../lib/dates'
-import { effectiveShift, SHIFT_LABEL } from '../lib/roster'
-import { householdCopy, type AppState } from '../state/store'
+import { effectiveShift } from '../lib/roster'
+import { shiftLabel, shiftLetter } from '../lib/shiftTypes'
+import { householdCopy, type AppState, shiftTypesOf } from '../state/store'
 
 interface Props {
   state: AppState
@@ -15,6 +16,7 @@ const DAYS = 14
  * who is on days, nights, off or on leave. Scrolls sideways on its own.
  */
 export function WhosHome({ state, onOpenDay }: Props) {
+  const types = shiftTypesOf(state)
   const copy = householdCopy(state)
   const rostered = state.people.filter((p) => p.roster)
   const today = todayISO()
@@ -58,9 +60,9 @@ export function WhosHome({ state, onOpenDay }: Props) {
                         type="button"
                         className={`whoshome-cell${s ? ` s-${s}` : ''}`}
                         onClick={() => onOpenDay(iso)}
-                        aria-label={`${p.name}, ${WEEKDAYS_MON[weekdayMon(iso)]} ${parseISO(iso).getDate()}: ${s ? SHIFT_LABEL[s] : 'no shift'}`}
+                        aria-label={`${p.name}, ${WEEKDAYS_MON[weekdayMon(iso)]} ${parseISO(iso).getDate()}: ${s ? shiftLabel(types, s) : 'no shift'}`}
                       >
-                        {s ?? ''}
+                        {s ? shiftLetter(types, s) : ''}
                       </button>
                     </td>
                   )

@@ -1,12 +1,13 @@
 import { useCallback, useMemo, useState, type FormEvent } from 'react'
 import { addDays, formatTime, longDate, parseTimesFromText, shortDate, todayISO } from '../lib/dates'
 import type { Copy } from '../lib/copy'
-import { applyDuration, DEFAULT_START, describeSpan, durationKeyOf, DURATION_OPTIONS, endTimeInvalid, isTimedDuration, type Span } from '../lib/duration'
-import { effectiveShift, isManualRoster, rosterShift, SHIFT_LABEL, type Shift } from '../lib/roster'
+import { describeSpan, endTimeInvalid, type Span } from '../lib/duration'
+import { effectiveShift, isManualRoster, rosterShift, type Shift } from '../lib/roster'
+import { enabledShifts, shiftLabel, type ShiftTypes } from '../lib/shiftTypes'
 import { isVisibility, lastVisibility, rememberVisibility, visibleEvent, VISIBILITY_LABEL, type VisibleEvent, type Visibility } from '../lib/visibility'
 import type { CalEvent, EventInput, Person } from '../lib/types'
 import { LOCKED_MESSAGE } from '../lib/billing'
-import { addEvent, canWrite, editEvent, eventsOn, householdCopy, myEntryOn, removeEvent, saveDayNote, setShiftOverride, sharedEntriesOn, type AppState } from '../state/store'
+import { addEvent, canWrite, editEvent, eventsOn, householdCopy, myEntryOn, removeEvent, saveDayNote, setShiftOverride, sharedEntriesOn, shiftTypesOf, type AppState } from '../state/store'
 import { GratitudeSheet } from './GratitudeSheet'
 import { Sheet } from './Sheet'
 import { ShiftTag } from './ShiftTag'
@@ -17,8 +18,6 @@ interface Props {
   iso: string
   onClose: () => void
 }
-
-const SHIFT_CHOICES: Shift[] = ['D', 'N', 'O', 'L']
 
 export function DaySheet({ state, iso, onClose }: Props) {
   const overrides = useMemo(() => new Map(Object.entries(state.overrides)), [state.overrides])
@@ -36,6 +35,7 @@ export function DaySheet({ state, iso, onClose }: Props) {
   const peopleByUser = useMemo(() => new Map(state.people.filter((p) => p.user_id).map((p) => [p.user_id as string, p])), [state.people])
   // Read only household: every write control is disabled and says why.
   const locked = !canWrite(state)
+  const types = shiftTypesOf(state)
 
   return (
     <Sheet title={longDate(iso)} onClose={onClose}>
@@ -50,7 +50,7 @@ export function DaySheet({ state, iso, onClose }: Props) {
         </h3>
         {state.people.length === 0 && <p className="hint">{copy.noPeople}</p>}
         {state.people.map((p) => (
-          <PersonShiftRow key={p.id} person={p} iso={iso} overrides={overrides} locked={locked} />
+          <PersonShiftRow key={p.id} person={p} iso={iso} overrides={overrides} locked={locked} types={types} />
         ))}
       </section>
 
@@ -160,8 +160,9 @@ export function DaySheet({ state, iso, onClose }: Props) {
   )
 }
 
-function PersonShiftRow({ person, iso, overrides, locked }: { person: Person; iso: string; overrides: Map<string, Shift>; locked: boolean }) {
+function PersonShiftRow({ person, iso, overrides, locked, types }: { person: Person; iso: string; overrides: Map<string, Shift>; locked: boolean; types: ShiftTypes }) {
   const current = effectiveShift(person, iso, overrides)
+  const choices = enabledShifts(types)
   const fromRoster = person.roster ? rosterShift(person.roster, iso) : null
   const isOverridden = overrides.has(`${person.id}|${iso}`)
   const manual = isManualRoster(person.roster)
@@ -175,13 +176,13 @@ function PersonShiftRow({ person, iso, overrides, locked }: { person: Person; is
           {current && <ShiftTag shift={current} large />}
         </span>
         <div className="seg" role="group" aria-label={`${person.name}'s shift`} title={locked ? LOCKED_MESSAGE : undefined}>
-          {(['D', 'N', 'L'] as Shift[]).map((s) => (
+          {choices.filter((s) => s !== 'O').map((s) => (
             <button key={s} type="button" disabled={locked} aria-pressed={current === s} onClick={() => void setShiftOverride(person.id, iso, current === s ? null : s)}>
-              {SHIFT_LABEL[s]}
+              {shiftLabel(types, s)}
             </button>
           ))}
           <button type="button" disabled={locked} aria-pressed={current === null || current === 'O'} onClick={() => void setShiftOverride(person.id, iso, null)}>
-            Off
+            {shiftLabel(types, 'O')}
           </button>
         </div>
       </div>
@@ -201,12 +202,12 @@ function PersonShiftRow({ person, iso, overrides, locked }: { person: Person; is
             disabled={locked}
             aria-pressed={!isOverridden}
             onClick={() => void setShiftOverride(person.id, iso, null)}
-            title={fromRoster ? `Roster says ${SHIFT_LABEL[fromRoster]}` : undefined}
+            title={fromRoster ? `Roster says ${shiftLabel(types, fromRoster)}` : undefined}
           >
             Roster
           </button>
         )}
-        {SHIFT_CHOICES.map((s) => (
+        {choices.map((s) => (
           <button
             key={s}
             type="button"
@@ -214,7 +215,7 @@ function PersonShiftRow({ person, iso, overrides, locked }: { person: Person; is
             aria-pressed={isOverridden && current === s}
             onClick={() => void setShiftOverride(person.id, iso, s)}
           >
-            {SHIFT_LABEL[s]}
+            {shiftLabel(types, s)}
           </button>
         ))}
         {!person.roster && isOverridden && (
@@ -276,24 +277,18 @@ function QuickAdd({ iso, people, copy, locked }: { iso: string; people: Person[]
   const [showNote, setShowNote] = useState(false)
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
-  // "How long": fills the end time or end date from the start. A timed
-  // duration needs a start; it comes from the text ("Dinner 6pm") or the
-  // time box that appears when the text has none.
-  const [durationKey, setDurationKey] = useState('')
+  // Times come from the text ("Dinner 6pm", "Training 7.30am-2.30pm") or
+  // the Starts and Ends boxes; a box that has been typed in wins over the
+  // text. An end at or before the start means the plan runs overnight.
   const [startTime, setStartTime] = useState('')
+  const [endTime, setEndTime] = useState('')
   const parsed = parseTimesFromText(text)
-  const start = parsed.time ?? (isTimedDuration(durationKey) && startTime ? startTime : null)
-  // A typed range ("Training 7.30am-2.30pm") sets the end directly; a
-  // picked duration wins over it. An end before the start means overnight.
-  const span: Span =
-    !durationKey && parsed.endTime && start
-      ? { start_time: start, end_date: parsed.endTime <= start ? addDays(iso, 1) : null, end_time: parsed.endTime }
-      : applyDuration(iso, start, durationKey)
-  const needsStart = isTimedDuration(durationKey) && !parsed.time
-
-  function pickDuration(key: string) {
-    setDurationKey(key)
-    if (isTimedDuration(key) && !parsed.time && !startTime) setStartTime(DEFAULT_START)
+  const start = startTime || parsed.time
+  const end = endTime || parsed.endTime
+  const span: Span = {
+    start_time: start,
+    end_date: start && end && end <= start ? addDays(iso, 1) : null,
+    end_time: start && end ? end : null,
   }
 
   async function submit(e: FormEvent) {
@@ -318,8 +313,8 @@ function QuickAdd({ iso, people, copy, locked }: { iso: string; people: Person[]
       setText('')
       setNote('')
       setShowNote(false)
-      setDurationKey('')
       setStartTime('')
+      setEndTime('')
     }
   }
 
@@ -354,28 +349,15 @@ function QuickAdd({ iso, people, copy, locked }: { iso: string; people: Person[]
             </option>
           ))}
         </select>
-        <label className="visually-hidden" htmlFor={`dur-${iso}`}>
-          How long
+        <label className="timebox">
+          <span className="small muted">Starts</span>
+          <input className="input" type="time" aria-label="Starts at" value={start ?? ''} onChange={(e) => setStartTime(e.target.value)} />
         </label>
-        <select id={`dur-${iso}`} className="select" style={{ width: 'auto', minHeight: 36 }} value={durationKey} onChange={(e) => pickDuration(e.target.value)}>
-          <option value="">{parsed.endTime ? 'As typed' : 'How long?'}</option>
-          {DURATION_OPTIONS.map((o) => (
-            <option key={o.key} value={o.key}>
-              {o.label}
-            </option>
-          ))}
-        </select>
-        {needsStart && (
-          <>
-            <label className="visually-hidden" htmlFor={`st-${iso}`}>
-              Starts at
-            </label>
-            <input id={`st-${iso}`} className="input" type="time" style={{ width: 'auto', minHeight: 36 }} value={startTime} onChange={(e) => setStartTime(e.target.value)} />
-          </>
-        )}
-        {(span.start_time || span.end_date) && (
-          <span className="small muted span-hint">{describeSpan({ date: iso, ...span })}</span>
-        )}
+        <label className="timebox">
+          <span className="small muted">Ends</span>
+          <input className="input" type="time" aria-label="Ends at" value={end ?? ''} disabled={!start} onChange={(e) => setEndTime(e.target.value)} />
+        </label>
+        {span.end_date && <span className="small muted span-hint">{describeSpan({ date: iso, ...span })}</span>}
         <VisibilityPicker id={`vis-${iso}`} value={visibility} onChange={setVisibility} copy={copy} />
         <CountdownToggle event={{ date: iso, end_date: null, countdown }} value={countdown} onChange={setCountdown} />
         {!showNote && (
@@ -423,20 +405,6 @@ function PlanForm({
   // Only the owner can change who sees a plan; legacy plans with no owner stay shared.
   const canChangeVisibility = initial.owner_id !== null && initial.owner_id === viewer
   const current = { date: initial.date, start_time: time || null, end_date: endDate || null, end_time: endTime || null }
-  // The picker reflects the fields; choosing an option fills them in.
-  const durationKey = durationKeyOf(current)
-
-  function pickDuration(key: string) {
-    const next = applyDuration(initial.date, time || null, key)
-    if (!key) {
-      setEndTime('')
-      setEndDate('')
-      return
-    }
-    setTime(next.start_time ?? '')
-    setEndDate(next.end_date ?? '')
-    setEndTime(next.end_time ?? '')
-  }
 
   async function submit(e: FormEvent) {
     e.preventDefault()
@@ -486,19 +454,6 @@ function PlanForm({
         <div className="field grow">
           <label htmlFor={`et-${initial.id}`}>Ends</label>
           <input id={`et-${initial.id}`} className="input" type="time" value={endTime} onChange={(e) => setEndTime(e.target.value)} />
-        </div>
-      </div>
-      <div className="row row-wrap">
-        <div className="field grow">
-          <label htmlFor={`dur-${initial.id}`}>How long</label>
-          <select id={`dur-${initial.id}`} className="select" value={durationKey} onChange={(e) => pickDuration(e.target.value)}>
-            <option value="">{endTime || (endDate && endDate !== initial.date) ? 'Custom' : 'No end'}</option>
-            {DURATION_OPTIONS.map((o) => (
-              <option key={o.key} value={o.key}>
-                {o.label}
-              </option>
-            ))}
-          </select>
         </div>
         <div className="field grow">
           <label htmlFor={`w-${initial.id}`}>Who</label>

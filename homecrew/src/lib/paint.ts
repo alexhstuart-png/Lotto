@@ -4,18 +4,19 @@
  */
 import { addDays } from './dates'
 import { overrideKey, type Shift } from './roster'
+import { enabledShifts, shiftLabel, type ShiftTypes } from './shiftTypes'
 
 /** What the brush picker offers. 'clear' removes whatever is stored. */
 export type Brush = Shift | 'clear'
 
-export const BRUSHES: Brush[] = ['D', 'N', 'L', 'O', 'clear']
+/** Enabled shift types, Off last so it sits next to Clear, then Clear. */
+export function brushesFor(types: ShiftTypes): Brush[] {
+  const on = enabledShifts(types)
+  return [...on.filter((s) => s !== 'O'), ...on.filter((s) => s === 'O'), 'clear']
+}
 
-export const BRUSH_LABEL: Record<Brush, string> = {
-  D: 'Day',
-  N: 'Night',
-  L: 'Leave',
-  O: 'Off',
-  clear: 'Clear',
+export function brushLabel(types: ShiftTypes, b: Brush): string {
+  return b === 'clear' ? 'Clear' : shiftLabel(types, b)
 }
 
 /** 'manual' = no fixed pattern (every shift is a stored row); 'pattern' = repeating roster with overrides. */

@@ -6,7 +6,7 @@ import { visibleEvent, type VisibleEvent } from '../lib/visibility'
 import { describeTimes } from '../lib/duration'
 import type { CalEvent, Person } from '../lib/types'
 import { LOCKED_MESSAGE } from '../lib/billing'
-import { canWrite, householdCopy, paintApply, paintFinish, paintFlush, paintUndo, saveMonthNote, showWhosHome, viewerPerson, type AppState } from '../state/store'
+import { canWrite, householdCopy, paintApply, paintFinish, paintFlush, paintUndo, saveMonthNote, showWhosHome, viewerPerson, type AppState, shiftTypesOf } from '../state/store'
 import { showToast } from '../state/toast'
 import { WhosHome } from './WhosHome'
 import { CountdownStrip } from './CountdownStrip'
@@ -420,6 +420,7 @@ export function MonthView({ state, year, month0, onMove, onOpenDay, gratitudeDat
       {painting && <div className="paint-spacer" aria-hidden="true" />}
       {painting && (
         <PaintBar
+          types={shiftTypesOf(state)}
           person={paintPerson}
           people={rostered}
           onPerson={startPaint}

@@ -14,7 +14,8 @@ import { Onboarding } from './components/Onboarding'
 import { Settings } from './components/Settings'
 import { Toasts } from './components/Toasts'
 import { YearView } from './components/YearView'
-import { checkDueSummary, effectiveSettings, ensureYearLoaded, markSummarySeen, myEntryOn, myGratitudeDates, refreshHousehold, startStore, useAppState, waitForSubscription, type DueSummaryWithEntries } from './state/store'
+import { checkDueSummary, effectiveSettings, ensureYearLoaded, markSummarySeen, myEntryOn, myGratitudeDates, refreshHousehold, shiftTypesOf, startStore, useAppState, waitForSubscription, type DueSummaryWithEntries } from './state/store'
+import { shiftCssVars } from './lib/shiftTypes'
 import { showToast } from './state/toast'
 
 type View = 'month' | 'year' | 'settings' | 'gratitude'
@@ -156,7 +157,7 @@ export default function App() {
   }
 
   return (
-    <div className="shell">
+    <div className="shell" style={shiftCssVars(shiftTypesOf(state)) as React.CSSProperties}>
       <header className="topbar">
         <h1>{state.household.name}</h1>
         <span className="sync" aria-live="polite">

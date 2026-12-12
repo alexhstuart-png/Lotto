@@ -132,6 +132,13 @@ export async function renameHousehold(id: string, name: string): Promise<void> {
   )
 }
 
+export async function setShiftTypes(id: string, shiftTypes: unknown | null): Promise<void> {
+  checkVoid(
+    await supabase.from('cal_households').update({ shift_types: shiftTypes }).eq('id', id),
+    'Could not save the shift types',
+  )
+}
+
 export async function setHouseholdType(id: string, type: HouseholdType): Promise<void> {
   checkVoid(
     await supabase.from('cal_households').update({ type }).eq('id', id),

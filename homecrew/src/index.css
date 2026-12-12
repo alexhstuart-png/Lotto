@@ -26,6 +26,8 @@
   --shift-l: #b57ad6;
   --shift-l-tint: #f0e4f7;
   --shift-l-ink: #4d1f66;
+  --shift-e: #e0646e;
+  --shift-e-ink: #ffffff;
 
   --radius: 12px;
   --radius-sm: 8px;
@@ -64,6 +66,8 @@
     --shift-l: #a97ccb;
     --shift-l-tint: #2f1f3b;
     --shift-l-ink: #e6cdf5;
+    --shift-e: #e0646e;
+    --shift-e-ink: #ffffff;
     --shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
     color-scheme: dark;
   }
@@ -199,10 +203,12 @@ button { cursor: pointer; }
 }
 .cell:hover { border-color: var(--accent); }
 .cell.out { opacity: 0.45; }
-.cell.tint-D { background: var(--shift-d-tint); }
-.cell.tint-N { background: var(--shift-n-tint); }
-.cell.tint-O { background: var(--shift-o-tint); }
-.cell.tint-L { background: var(--shift-l-tint); }
+/* Day cells take a wash of the shift colour, so custom colours carry through. */
+.cell.tint-D { background: color-mix(in srgb, var(--shift-d) 22%, var(--surface)); }
+.cell.tint-N { background: color-mix(in srgb, var(--shift-n) 22%, var(--surface)); }
+.cell.tint-O { background: color-mix(in srgb, var(--shift-o) 22%, var(--surface)); }
+.cell.tint-L { background: color-mix(in srgb, var(--shift-l) 22%, var(--surface)); }
+.cell.tint-E { background: color-mix(in srgb, var(--shift-e) 22%, var(--surface)); }
 .cell .daynum { font-weight: 700; font-size: 12px; display: flex; justify-content: space-between; align-items: center; }
 .cell.today .daynum span:first-child { background: var(--accent); color: var(--accent-ink); border-radius: 999px; min-width: 20px; height: 20px; display: inline-grid; place-items: center; padding: 0 4px; }
 .cell .note-mark { font-size: 9px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.02em; }
@@ -212,9 +218,10 @@ button { cursor: pointer; }
   border-radius: 4px; font-size: 10px; font-weight: 800; border-left: 3px solid var(--person, var(--muted));
 }
 .tag-D { background: var(--shift-d); color: var(--shift-d-ink); }
-.tag-N { background: var(--shift-n); color: #fff; }
+.tag-N { background: var(--shift-n); color: var(--shift-n-ink); }
 .tag-O { background: var(--shift-o); color: var(--shift-o-ink); }
-.tag-L { background: var(--shift-l); color: #fff; }
+.tag-L { background: var(--shift-l); color: var(--shift-l-ink); }
+.tag-E { background: var(--shift-e); color: var(--shift-e-ink); }
 .tag-lg { height: 24px; font-size: 13px; min-width: 24px; padding: 0 6px; border-radius: 6px; }
 .chips { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .chip {
@@ -255,9 +262,10 @@ button { cursor: pointer; }
 .mini-grid > span { aspect-ratio: 1; border-radius: 3px; font-size: 9px; display: grid; place-items: center; background: var(--surface-2); color: var(--muted); }
 .mini-grid > span.empty-day { background: transparent; }
 .mini-grid > span.s-D { background: var(--shift-d); color: var(--shift-d-ink); }
-.mini-grid > span.s-N { background: var(--shift-n); color: #fff; }
+.mini-grid > span.s-N { background: var(--shift-n); color: var(--shift-n-ink); }
 .mini-grid > span.s-O { background: var(--shift-o); color: var(--shift-o-ink); }
-.mini-grid > span.s-L { background: var(--shift-l); color: #fff; }
+.mini-grid > span.s-L { background: var(--shift-l); color: var(--shift-l-ink); }
+.mini-grid > span.s-E { background: var(--shift-e); color: var(--shift-e-ink); }
 .mini-grid > span.today { outline: 2px solid var(--accent); outline-offset: -1px; }
 .legend { display: flex; flex-wrap: wrap; gap: 10px; font-size: 13px; color: var(--muted); margin: 10px 0; }
 .legend .tag { border-left: 0; }
@@ -310,6 +318,17 @@ button { cursor: pointer; }
 .swatches { display: flex; gap: 8px; flex-wrap: wrap; }
 .swatch { width: 32px; height: 32px; border-radius: 50%; border: 3px solid transparent; padding: 0; }
 .swatch[aria-pressed='true'] { border-color: var(--text); }
+.swatch.custom { background: conic-gradient(#f2b53a, #5fb77a, #5566d6, #c2417a, #f2b53a); position: relative; overflow: hidden; cursor: pointer; }
+.swatch.custom input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
+/* ---- Shift types (Settings) ---- */
+.shifttypes { list-style: none; margin: 0; padding: 0; }
+.shifttypes li { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid var(--line); }
+.shifttypes li.off .tag, .shifttypes li.off .input { opacity: 0.45; }
+.shifttypes .input { flex: 1 1 120px; min-width: 0; min-height: 36px; }
+.shifttypes .toggle { margin-left: auto; }
+/* ---- Quick add time boxes ---- */
+.timebox { display: inline-flex; align-items: center; gap: 6px; }
+.timebox .input { width: auto; min-height: 36px; padding: 4px 8px; }
 .preview { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 6px; }
 .preview .tag { border-left: 0; width: 22px; height: 22px; font-size: 11px; }
 ol.steps { padding-left: 20px; margin: 0; font-size: 14px; }
@@ -392,9 +411,10 @@ ol.steps li + li { margin-top: 4px; }
 .whoshome-name span + span { display: inline-block; max-width: 72px; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; margin-left: 4px; }
 .whoshome-cell { width: 30px; height: 30px; border-radius: 6px; border: 0; background: var(--surface-2); color: var(--muted); font-weight: 800; font-size: 12px; padding: 0; }
 .whoshome-cell.s-D { background: var(--shift-d); color: var(--shift-d-ink); }
-.whoshome-cell.s-N { background: var(--shift-n); color: #fff; }
+.whoshome-cell.s-N { background: var(--shift-n); color: var(--shift-n-ink); }
 .whoshome-cell.s-O { background: var(--shift-o); color: var(--shift-o-ink); }
-.whoshome-cell.s-L { background: var(--shift-l); color: #fff; }
+.whoshome-cell.s-E { background: var(--shift-e); color: var(--shift-e-ink); }
+.whoshome-cell.s-L { background: var(--shift-l); color: var(--shift-l-ink); }
 
 /* ---- Countdowns ---- */
 .countdowns { margin-bottom: 12px; }
@@ -443,9 +463,10 @@ ol.steps li + li { margin-top: 4px; }
 .paintbar-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; max-width: 980px; width: 100%; margin: 0 auto; }
 .paint-brushes > button { min-height: 36px; padding: 0 10px; font-size: 14px; }
 .paint-brushes > button.brush-D[aria-pressed='true'] { background: var(--shift-d); color: var(--shift-d-ink); }
-.paint-brushes > button.brush-N[aria-pressed='true'] { background: var(--shift-n); color: #fff; }
+.paint-brushes > button.brush-N[aria-pressed='true'] { background: var(--shift-n); color: var(--shift-n-ink); }
 .paint-brushes > button.brush-O[aria-pressed='true'] { background: var(--shift-o); color: var(--shift-o-ink); }
-.paint-brushes > button.brush-L[aria-pressed='true'] { background: var(--shift-l); color: #fff; }
+.paint-brushes > button.brush-L[aria-pressed='true'] { background: var(--shift-l); color: var(--shift-l-ink); }
+.paint-brushes > button.brush-E[aria-pressed='true'] { background: var(--shift-e); color: var(--shift-e-ink); }
 .paint-count { margin-left: auto; font-weight: 600; }
 .paint-who { flex: 1 1 auto; min-width: 0; }
 .paint-who .select { min-height: 36px; width: auto; max-width: 100%; }

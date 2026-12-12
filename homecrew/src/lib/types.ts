@@ -9,6 +9,8 @@ export interface Household {
   type: HouseholdType
   invite_code: string
   created_at: string
+  /** labels, colours and on/off per shift type; null = defaults (see shiftTypes.ts) */
+  shift_types: unknown | null
   /** billing columns, written only by the Stripe webhook */
   trial_ends_at: string
   stripe_customer_id: string | null

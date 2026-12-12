@@ -1,13 +1,15 @@
 import { daysBetween, isISODate } from './dates'
 
-/** D = day shift, N = night shift, O = off, L = leave */
-export type Shift = 'D' | 'N' | 'O' | 'L'
+/** D = day shift, N = night shift, O = off, L = leave, E = event (training, courses, one offs) */
+export type Shift = 'D' | 'N' | 'O' | 'L' | 'E'
 
+/** Default labels; households can rename them (see shiftTypes.ts). */
 export const SHIFT_LABEL: Record<Shift, string> = {
   D: 'Day',
   N: 'Night',
   O: 'Off',
   L: 'Leave',
+  E: 'Event',
 }
 
 /** Repeating pattern modes. 'manual' is a roster with no pattern at all. */

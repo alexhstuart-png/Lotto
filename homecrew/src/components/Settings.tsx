@@ -1,11 +1,13 @@
 import { useState, type FormEvent } from 'react'
-import { describeRoster, isManualRoster } from '../lib/roster'
+import { describeRoster, isManualRoster, type Shift } from '../lib/roster'
+import { ALWAYS_ON, DEFAULT_SHIFT_TYPES, MAX_SHIFT_LABEL, SHIFT_COLORS, SHIFT_ORDER, type ShiftType } from '../lib/shiftTypes'
+import { ShiftTag } from './ShiftTag'
 import type { Person } from '../lib/types'
 import { COPY, HOUSEHOLD_TYPES } from '../lib/copy'
 import { pushBlockedReason, subscribeToPush, unsubscribeFromPush } from '../lib/push'
 import { LOCKED_MESSAGE } from '../lib/billing'
 import { APP_BYLINE, APP_FULL_NAME, APP_NAME } from '../lib/brand'
-import { access, addPerson, billingOwnerPerson, canWrite, effectiveSettings, householdCopy, isBillingOwner, openBillingPortal, PERSON_COLORS, registerPushSubscription, removePerson, renameHousehold, setHouseholdType, showWhosHome, signOut, unregisterPushSubscription, updatePerson, updateSettings, type AppState } from '../state/store'
+import { access, addPerson, billingOwnerPerson, canWrite, effectiveSettings, householdCopy, isBillingOwner, openBillingPortal, PERSON_COLORS, registerPushSubscription, removePerson, renameHousehold, setHouseholdType, setShiftTypes, shiftTypesOf, showWhosHome, signOut, unregisterPushSubscription, updatePerson, updateSettings, type AppState } from '../state/store'
 import { showToast } from '../state/toast'
 import { siteOrigin } from '../lib/supabase'
 import { RosterEditor } from './RosterEditor'
@@ -200,6 +202,8 @@ export function Settings({ state, onSubscribe, onStartPaint }: Props) {
           <input id="whoshome" type="checkbox" className="toggle" role="switch" checked={showWhosHome(state)} onChange={(e) => void updateSettings({ show_whos_home: e.target.checked })} />
         </div>
       </section>
+
+      <ShiftTypeSettings state={state} locked={locked} />
 
       <SubscriptionSettings state={state} onSubscribe={onSubscribe} />
 
@@ -411,6 +415,11 @@ function formatReminder(hhmm: string): string {
 }
 
 function ColorPicker({ person, locked }: { person: Person; locked: boolean }) {
+  return <SwatchPicker value={person.color} colors={PERSON_COLORS} label={`Change colour for ${person.name}`} locked={locked} onPick={(c) => void updatePerson(person.id, { color: c })} />
+}
+
+/** A dot that opens a row of swatches, plus "Other" for any colour. */
+function SwatchPicker({ value, colors, label, locked, onPick }: { value: string; colors: string[]; label: string; locked: boolean; onPick: (hex: string) => void }) {
   const [open, setOpen] = useState(false)
   return (
     <span style={{ position: 'relative', display: 'inline-flex' }}>
@@ -418,32 +427,92 @@ function ColorPicker({ person, locked }: { person: Person; locked: boolean }) {
         type="button"
         className="btn btn-ghost"
         style={{ minHeight: 28, padding: 4, borderRadius: 999 }}
-        aria-label={`Change colour for ${person.name}`}
+        aria-label={label}
         aria-expanded={open}
         disabled={locked}
         title={locked ? LOCKED_MESSAGE : undefined}
         onClick={() => setOpen((o) => !o)}
       >
-        <span className="dot" style={{ '--person': person.color, width: 16, height: 16 } as React.CSSProperties} aria-hidden="true" />
+        <span className="dot" style={{ '--person': value, width: 16, height: 16 } as React.CSSProperties} aria-hidden="true" />
       </button>
       {open && (
         <span className="swatches card" style={{ position: 'absolute', top: '100%', left: 0, zIndex: 3, marginTop: 4 }} role="group" aria-label="Colours">
-          {PERSON_COLORS.map((c) => (
+          {colors.map((c) => (
             <button
               key={c}
               type="button"
               className="swatch"
               style={{ background: c }}
-              aria-pressed={c.toLowerCase() === person.color.toLowerCase()}
+              aria-pressed={c.toLowerCase() === value.toLowerCase()}
               aria-label={`Colour ${c}`}
               onClick={() => {
-                void updatePerson(person.id, { color: c })
+                onPick(c)
                 setOpen(false)
               }}
             />
           ))}
+          <label className="swatch custom" title="Other colour">
+            <span className="visually-hidden">Other colour</span>
+            <input type="color" value={value} onChange={(e) => onPick(e.target.value)} />
+          </label>
         </span>
       )}
     </span>
+  )
+}
+
+/** Rename, recolour or switch off the household's shift types. */
+function ShiftTypeSettings({ state, locked }: { state: AppState; locked: boolean }) {
+  const types = shiftTypesOf(state)
+  const [drafts, setDrafts] = useState<Partial<Record<Shift, string>>>({})
+  const lockTitle = locked ? LOCKED_MESSAGE : undefined
+
+  function save(s: Shift, patch: Partial<ShiftType>) {
+    void setShiftTypes({ ...types, [s]: { ...types[s], ...patch } })
+  }
+  function commitLabel(s: Shift) {
+    const draft = drafts[s]
+    setDrafts((d) => ({ ...d, [s]: undefined }))
+    if (draft === undefined) return
+    const next = draft.trim().slice(0, MAX_SHIFT_LABEL)
+    if (next && next !== types[s].label) save(s, { label: next })
+  }
+
+  return (
+    <section className="card" aria-labelledby="shifttypes-h">
+      <h2 id="shifttypes-h">Shift types</h2>
+      <p className="hint">Rename them, pick a colour, or switch off the ones you will not use. Day, Night and Off stay on because rosters use them.</p>
+      <ul className="shifttypes">
+        {SHIFT_ORDER.map((s) => (
+          <li key={s} className={types[s].enabled ? '' : 'off'}>
+            <ShiftTag shift={s} large />
+            <input
+              className="input"
+              aria-label={`Name for ${DEFAULT_SHIFT_TYPES[s].label}`}
+              maxLength={MAX_SHIFT_LABEL}
+              value={drafts[s] ?? types[s].label}
+              disabled={locked}
+              title={lockTitle}
+              onChange={(e) => setDrafts((d) => ({ ...d, [s]: e.target.value }))}
+              onBlur={() => commitLabel(s)}
+              onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+            />
+            <SwatchPicker value={types[s].color} colors={SHIFT_COLORS} label={`Colour for ${types[s].label}`} locked={locked} onPick={(c) => save(s, { color: c })} />
+            {!ALWAYS_ON.includes(s) && (
+              <input
+                type="checkbox"
+                className="toggle"
+                role="switch"
+                aria-label={`Show ${types[s].label}`}
+                checked={types[s].enabled}
+                disabled={locked}
+                title={lockTitle}
+                onChange={(e) => save(s, { enabled: e.target.checked })}
+              />
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }

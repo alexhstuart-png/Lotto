@@ -12,6 +12,7 @@ import { loadRangeForYear, todayISO, ymOf } from '../lib/dates'
 import { deviceTimeZone, localNow, whichSummaryIsDue, type DueSummary, type GratitudeEntry } from '../lib/gratitude'
 import type { ShiftChange } from '../lib/paint'
 import { overrideKey, type Roster, type Shift } from '../lib/roster'
+import { compactShiftTypes, normaliseShiftTypes, type ShiftTypes } from '../lib/shiftTypes'
 import { supabase } from '../lib/supabase'
 import type { CalEvent, EventInput, Household, Person, UserSettings, UserSettingsPatch } from '../lib/types'
 import { showToast } from './toast'
@@ -540,6 +541,21 @@ export function renameHousehold(name: string): Promise<boolean> {
   return mutate(
     (s) => ({ household: s.household ? { ...s.household, name: name.trim() } : s.household }),
     () => api.renameHousehold(household.id, name.trim()),
+  )
+}
+
+/** The household's shift labels, colours and on/off, with defaults filled in. */
+export function shiftTypesOf(s: AppState): ShiftTypes {
+  return normaliseShiftTypes(s.household?.shift_types ?? null)
+}
+
+export function setShiftTypes(types: ShiftTypes): Promise<boolean> {
+  const household = state.household
+  if (!household) return Promise.resolve(false)
+  const stored = compactShiftTypes(normaliseShiftTypes(types))
+  return mutate(
+    (s) => ({ household: s.household ? { ...s.household, shift_types: stored } : s.household }),
+    () => api.setShiftTypes(household.id, stored),
   )
 }
 

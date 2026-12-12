@@ -177,7 +177,7 @@ src/
   index.css          design tokens (light and dark) and all styling
 supabase/
   migrations/        0001_init.sql, 0002_gratitude.sql, 0004_household_types.sql, 0005_countdowns.sql,
-                     0006_billing.sql, 0007_event_end_time.sql
+                     0006_billing.sql, 0007_event_end_time.sql, 0008_shift_types.sql
   tests/             visibility_proof.sql (run in the SQL editor, rolls itself back)
   functions/         send-gratitude-reminders Edge Function
 ```
@@ -332,29 +332,45 @@ After someone picks "No fixed pattern" the app jumps to the current month in
 paint mode. A manual person with no shifts in the viewed month gets a
 "No shifts added for this month yet" prompt above the grid.
 
-## Plan durations
+## Plan times
 
-A plan can say how long it runs (`cal_events.end_time`,
-`supabase/migrations/0007_event_end_time.sql`, applied after 0006). Quick add
-and the edit form have a "How long" picker (`src/lib/duration.ts`, tested):
+A plan can carry a start and an end time (`cal_events.end_time`,
+`supabase/migrations/0007_event_end_time.sql`, applied after 0006):
 
-- Timed choices (30 minutes to 8 hours) fill in the end time from the start.
-  "Dinner 6pm" + 2 hours is 6pm to 8pm. With no time in the text a start box
-  appears, preset to 9am. A plan that runs past midnight gets the next day as
-  its end date.
-- Day choices (All day, 2 days to 2 weeks) fill in the end date. "All day"
-  clears the time. Longer stays keep the start time as when things begin.
-- A range typed into quick add sets both ends: "Training 7.30am-2.30pm",
-  "Swim 9-11am", "Dinner 6pm to 8pm". An end before the start means
-  overnight. A picked duration overrides the typed end.
-- The edit form also has plain Starts, Ends and Ends on boxes; the picker
-  reflects them and shows "Custom" for a span no option matches.
+- Quick add has Starts and Ends time boxes. A time typed in the text fills
+  them: "Dinner 6pm", "Training 7.30am-2.30pm", "Swim 9-11am", "Shift 6pm to
+  2am" (`parseTimesFromText` in `src/lib/dates.ts`, tested). A box that has
+  been edited wins over the text. An end at or before the start means the
+  plan runs overnight, so it gets the next day as its end date.
+- The edit form has Starts, Ends and Ends on (for trips and leave).
+- `src/lib/duration.ts` holds the span helpers: `endTimeInvalid`,
+  `describeSpan` and `describeTimes`.
 
 The day sheet shows "6pm" over "to 8pm", every agenda row carries a time line
 ("7:30am to 2:30pm", "6pm" or "All day") above its title, and a
 plan over several days draws as one band in its person's colour across the
 month grid. The database checks that an end time has a start time and, on a
 single day, comes after it. Busy plans of other members include the end time.
+
+## Shift types
+
+Each household can tailor its shift types (`cal_households.shift_types`
+jsonb, `supabase/migrations/0008_shift_types.sql`, applied after 0007;
+`src/lib/shiftTypes.ts`, tested). There are five codes stored on
+`cal_shift_overrides.shift`: D day, N night, O off, L leave and E event, the
+last one for training, courses and one offs. Settings has a "Shift types"
+card where each can be renamed (up to 16 characters), given a colour (a
+palette or any colour) or switched off. Day, Night and Off cannot be
+switched off because repeating rosters produce them.
+
+The stored value holds only what differs from the defaults
+(`compactShiftTypes`); null means the defaults. `normaliseShiftTypes` fills
+in anything missing or malformed, so an old or hand edited value never
+breaks the app. The colours reach the CSS as `--shift-d` to `--shift-e` and
+matching `--shift-*-ink` variables set on the app shell (`shiftCssVars`),
+and day cells take a wash of the colour with `color-mix`. Tags show the
+first letter of the label. A switched off type is no longer offered when
+choosing a shift or painting, but days that already hold it still show it.
 
 ## Countdowns
 

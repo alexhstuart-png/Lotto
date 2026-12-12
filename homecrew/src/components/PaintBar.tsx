@@ -1,8 +1,10 @@
-import { BRUSH_LABEL, BRUSHES, paintSummary, type Brush } from '../lib/paint'
+import { brushesFor, brushLabel, paintSummary, type Brush } from '../lib/paint'
+import type { ShiftTypes } from '../lib/shiftTypes'
 import type { Person } from '../lib/types'
 import type { PaintStats } from '../state/store'
 
 interface Props {
+  types: ShiftTypes
   person: Person
   people: Person[]
   onPerson: (id: string) => void
@@ -16,14 +18,14 @@ interface Props {
 }
 
 /** Pinned above the tab bar while painting: brush picker, count, helpers, Done. */
-export function PaintBar({ person, people, onPerson, brush, onBrush, stats, onUndo, onRepeatWeek, onClearMonth, onDone }: Props) {
+export function PaintBar({ types, person, people, onPerson, brush, onBrush, stats, onUndo, onRepeatWeek, onClearMonth, onDone }: Props) {
   return (
     <div className="paintbar" role="region" aria-label="Fill in shifts">
       <div className="paintbar-row">
         <div className="seg paint-brushes" role="group" aria-label="Brush">
-          {BRUSHES.map((b) => (
+          {brushesFor(types).map((b) => (
             <button key={b} type="button" aria-pressed={brush === b} className={b === 'clear' ? '' : `brush-${b}`} onClick={() => onBrush(b)}>
-              {BRUSH_LABEL[b]}
+              {brushLabel(types, b)}
             </button>
           ))}
         </div>

@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react'
 import { daysInMonth, firstOfMonth, MONTHS, todayISO, weekdayMon } from '../lib/dates'
-import { effectiveShift, SHIFT_LABEL, type Shift } from '../lib/roster'
+import { effectiveShift, type Shift } from '../lib/roster'
+import { enabledShifts, shiftLabel } from '../lib/shiftTypes'
 import type { Person } from '../lib/types'
-import { householdCopy, type AppState } from '../state/store'
+import { householdCopy, type AppState, shiftTypesOf } from '../state/store'
 import { Chevron } from './MonthView'
 import { ShiftTag } from './ShiftTag'
 
@@ -14,6 +15,7 @@ interface Props {
 }
 
 export function YearView({ state, year, onYear, onOpenMonth }: Props) {
+  const types = shiftTypesOf(state)
   const rostered = useMemo(() => state.people.filter((p) => p.roster), [state.people])
   const [personId, setPersonId] = useState<string | null>(null)
   // Fall back to the first rostered person when none is chosen or the chosen one lost their roster.
@@ -49,9 +51,9 @@ export function YearView({ state, year, onYear, onOpenMonth }: Props) {
           <span className="who">
             <span className="dot" style={{ '--person': person.color } as React.CSSProperties} aria-hidden="true" /> {person.name}
           </span>
-          {(['D', 'N', 'O', 'L'] as Shift[]).map((s) => (
+          {enabledShifts(types).map((s) => (
             <span key={s} className="who">
-              <ShiftTag shift={s} /> {SHIFT_LABEL[s]}
+              <ShiftTag shift={s} /> {shiftLabel(types, s)}
             </span>
           ))}
         </div>

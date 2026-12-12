@@ -15,6 +15,9 @@
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import webpush from 'npm:web-push@3.6.7'
 
+// Edge Functions are deployed on their own and cannot import src/lib/brand.ts;
+// keep this in step with APP_NAME there.
+const APP_NAME = 'HomeCrew'
 const DAILY_BODY = 'What are 2 things you were grateful for today?'
 const MONTHLY_BODY = 'Your month in gratitude is ready.'
 
@@ -132,8 +135,8 @@ Deno.serve(async (req) => {
     const userSubs = byUser.get(c.s.user_id) ?? []
     if (userSubs.length === 0) continue
     const messages: { body: string; url: string; tag: string }[] = []
-    if (c.monthly) messages.push({ body: MONTHLY_BODY, url: '/', tag: 'swingcal-month' })
-    if (c.daily) messages.push({ body: DAILY_BODY, url: '/?gratitude=today', tag: 'swingcal-gratitude' })
+    if (c.monthly) messages.push({ body: MONTHLY_BODY, url: '/', tag: 'homecrew-month' })
+    if (c.daily) messages.push({ body: DAILY_BODY, url: '/?gratitude=today', tag: 'homecrew-gratitude' })
 
     let delivered = false
     for (const sub of userSubs) {
@@ -141,7 +144,7 @@ Deno.serve(async (req) => {
         try {
           await webpush.sendNotification(
             { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
-            JSON.stringify({ title: 'SwingCal', body: m.body, url: m.url, tag: m.tag }),
+            JSON.stringify({ title: APP_NAME, body: m.body, url: m.url, tag: m.tag }),
             { TTL: 6 * 3600 },
           )
           sent++

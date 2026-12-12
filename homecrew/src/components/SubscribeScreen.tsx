@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { BillingPlan } from '../lib/api'
+import { APP_NAME } from '../lib/brand'
 import { access, householdCopy, startCheckout, type AppState } from '../state/store'
 
 interface Props {
@@ -26,7 +27,7 @@ export function SubscribeScreen({ state, onClose }: Props) {
     <div className="fullscreen" role="dialog" aria-modal="true" aria-labelledby="sub-h">
       <div className="fullscreen-inner">
         <div className="sheet-head">
-          <h2 id="sub-h">Subscribe to SwingCal</h2>
+          <h2 id="sub-h">Subscribe to {APP_NAME}</h2>
           <button type="button" className="btn btn-ghost btn-icon" aria-label="Close" onClick={onClose} data-autofocus>
             ×
           </button>
@@ -47,7 +48,7 @@ export function SubscribeScreen({ state, onClose }: Props) {
               <PlanCard title="Yearly" price={PRICE_YEARLY} per="a year" hint="Best value" busy={busy} plan="yearly" onChoose={choose} />
             </div>
             <p className="small muted">
-              Payments are handled by Stripe on a secure page. Your card details never touch SwingCal. You will come straight back here when you are done.
+              Payments are handled by Stripe on a secure page. Your card details never touch {APP_NAME}. You will come straight back here when you are done.
             </p>
           </>
         )}

@@ -4,8 +4,10 @@ import type { Person } from '../lib/types'
 import { COPY, HOUSEHOLD_TYPES } from '../lib/copy'
 import { pushBlockedReason, subscribeToPush, unsubscribeFromPush } from '../lib/push'
 import { LOCKED_MESSAGE } from '../lib/billing'
+import { APP_BYLINE, APP_FULL_NAME, APP_NAME } from '../lib/brand'
 import { access, addPerson, billingOwnerPerson, canWrite, effectiveSettings, householdCopy, isBillingOwner, openBillingPortal, PERSON_COLORS, registerPushSubscription, removePerson, renameHousehold, setHouseholdType, showWhosHome, signOut, unregisterPushSubscription, updatePerson, updateSettings, type AppState } from '../state/store'
 import { showToast } from '../state/toast'
+import { siteOrigin } from '../lib/supabase'
 import { RosterEditor } from './RosterEditor'
 
 interface Props {
@@ -49,7 +51,7 @@ export function Settings({ state, onSubscribe }: Props) {
   }
 
   async function share() {
-    const text = copy.shareText(window.location.origin, household.invite_code)
+    const text = copy.shareText(siteOrigin(), household.invite_code)
     if (navigator.share) {
       try {
         await navigator.share({ text })
@@ -201,7 +203,7 @@ export function Settings({ state, onSubscribe }: Props) {
 
       <section className="card" aria-labelledby="install-h">
         <h2 id="install-h">Install on your phone</h2>
-        <p className="hint">SwingCal works like an app once it is on your home screen, and opens straight to the calendar.</p>
+        <p className="hint">{APP_NAME} works like an app once it is on your home screen, and opens straight to the calendar.</p>
         <strong className="small">iPhone and iPad (Safari)</strong>
         <ol className="steps">
           <li>Tap the Share button at the bottom of Safari.</li>
@@ -230,6 +232,10 @@ export function Settings({ state, onSubscribe }: Props) {
           Sign out
         </button>
       </section>
+
+      <footer className="app-footer">
+        <strong>{APP_FULL_NAME}</strong> {APP_BYLINE}
+      </footer>
 
       {rosterPerson && <RosterEditor person={rosterPerson} onClose={() => setRosterFor(null)} />}
     </div>

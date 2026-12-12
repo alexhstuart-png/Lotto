@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { COPY, copyFor, HOUSEHOLD_TYPES, type HouseholdType } from '../lib/copy'
 import { createHousehold, joinHousehold, signOut } from '../state/store'
+import { Brand } from './Brand'
 
 type Mode = 'choose' | 'new' | 'join'
 
@@ -46,13 +47,7 @@ export function Onboarding({ email }: { email: string | undefined }) {
   return (
     <main className="auth-page">
       <div className="auth-card card">
-        <div className="brand">
-          <div className="brand-mark" aria-hidden="true">S</div>
-          <div>
-            <h1>Welcome to SwingCal</h1>
-            <p>{email ? `Signed in as ${email}` : ''}</p>
-          </div>
-        </div>
+        <Brand subtitle={email ? `Signed in as ${email}` : undefined} />
         {mode === 'choose' && (
           <div className="stack">
             <p className="hint">One calendar per home. Start a new one, or join one you have been invited to.</p>

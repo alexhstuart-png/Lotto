@@ -1,6 +1,7 @@
-# SwingCal on Netlify.
-# In the Netlify site settings set "Base directory" to swingcal while this app
+# HomeCrew on Netlify.
+# In the Netlify site settings set "Base directory" to homecrew while this app
 # lives inside the Lotto repo. Once it has its own repo, clear that setting.
+# The site is served from its own subdomain (VITE_APP_URL), never from a path.
 [build]
   command = "npm ci && npm run build"
   publish = "dist"

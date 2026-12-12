@@ -1,6 +1,5 @@
 import { useState, type FormEvent } from 'react'
 import * as api from '../lib/api'
-import { copyFor } from '../lib/copy'
 import { finishRecovery } from '../state/store'
 
 type Mode = 'signin' | 'signup' | 'forgot' | 'reset'
@@ -9,17 +8,7 @@ interface Props {
   recovery?: boolean
 }
 
-function Brand() {
-  return (
-    <div className="brand">
-      <div className="brand-mark" aria-hidden="true">S</div>
-      <div>
-        <h1>SwingCal</h1>
-        <p>{copyFor(null).tagline}</p>
-      </div>
-    </div>
-  )
-}
+import { Brand } from './Brand'
 
 export function AuthScreen({ recovery }: Props) {
   const [mode, setMode] = useState<Mode>(recovery ? 'reset' : 'signin')

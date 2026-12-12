@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AuthScreen } from './components/AuthScreen'
+import { APP_NAME } from './lib/brand'
 import { BillingBanner } from './components/BillingBanner'
 import { SubscribeScreen } from './components/SubscribeScreen'
 import { DaySheet } from './components/DaySheet'
@@ -88,7 +89,7 @@ export default function App() {
       waitForSubscription(20_000)
         .then((ok) => {
           setConfirming(false)
-          showToast(ok ? 'You are subscribed. Thanks for supporting SwingCal.' : 'Payment received. Your subscription will show here in a moment.', ok ? 'info' : 'error', 6000)
+          showToast(ok ? `You are subscribed. Thanks for supporting ${APP_NAME}.` : 'Payment received. Your subscription will show here in a moment.', ok ? 'info' : 'error', 6000)
         })
         .catch(() => setConfirming(false))
     } else if (billingReturn === 'cancel') {

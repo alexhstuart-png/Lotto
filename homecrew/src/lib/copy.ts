@@ -1,3 +1,4 @@
+import { APP_NAME } from './brand'
 /**
  * Every bit of audience wording in one place, keyed by household type.
  * Components never say "partner", "family" or "housemates" directly.
@@ -16,7 +17,6 @@ export interface Copy {
   /** the group as a whole: family, house */
   group: string
   /** before sign in, where no type is known */
-  tagline: string
   /** onboarding */
   onboardingHint: string
   defaultCalendarName: string
@@ -42,16 +42,15 @@ export interface Copy {
 }
 
 const shareTextFor = (code: string, origin: string) =>
-  `Join our SwingCal calendar. Open ${origin}, create an account, choose "Join with an invite code" and enter ${code}`
+  `Join our ${APP_NAME} calendar. Open ${origin}, create an account, choose "Join with an invite code" and enter ${code}`
 
 const coupleAndFamily = {
   others: 'partner',
-  tagline: 'The shared calendar for shift and FIFO families',
   shareText: (origin: string, code: string) => shareTextFor(code, origin),
   whosHomeLabel: "Who's home",
   gratitudeShareLabel: 'Share with my partner',
   gratitudeShareHint: 'They can read your two things on each day',
-  gratitudeIntro: 'Each evening SwingCal asks for two things you were grateful for. Entries are private unless you choose to share them with your partner.',
+  gratitudeIntro: `Each evening ${APP_NAME} asks for two things you were grateful for. Entries are private unless you choose to share them with your partner.`,
   gratitudeDayHint: 'Your two things, plus your partner\'s if they share.',
   otherPerson: 'Partner',
   noPlans: 'Nothing planned yet. Tap a day to add something.',
@@ -90,18 +89,17 @@ export const COPY: Record<HouseholdType, Copy> = {
     typeHint: 'A share house',
     others: 'housemates',
     group: 'house',
-    tagline: 'The shared calendar for shift workers and share houses',
     onboardingHint: 'One calendar per house. Start a new one, or join the one a housemate already made.',
     defaultCalendarName: 'Our house',
     peopleHint: 'Each housemate can have a roster. People with a login manage their own plans; add anyone else you want to keep track of.',
     inviteHeading: 'Invite your housemates',
     inviteHint: 'Each housemate creates their own login, then chooses "Join with an invite code" and enters this code. Up to six logins per house.',
-    shareText: (origin, code) => `Join our house calendar on SwingCal. Open ${origin}, create an account, choose "Join with an invite code" and enter ${code}`,
+    shareText: (origin, code) => `Join our house calendar on ${APP_NAME}. Open ${origin}, create an account, choose "Join with an invite code" and enter ${code}`,
     whosHomeLabel: "Who's home",
     whosHomeHint: 'A two week strip of which housemates are on days, nights, off or away.',
     gratitudeShareLabel: 'Share with the house',
     gratitudeShareHint: 'Your housemates can read your two things on each day',
-    gratitudeIntro: 'Each evening SwingCal asks for two things you were grateful for. Entries are private unless you choose to share them with the house.',
+    gratitudeIntro: `Each evening ${APP_NAME} asks for two things you were grateful for. Entries are private unless you choose to share them with the house.`,
     gratitudeDayHint: 'Your two things, plus any housemate who shares.',
     otherPerson: 'Housemate',
     noPlans: 'Nothing planned yet. Tap a day to add something for the house.',

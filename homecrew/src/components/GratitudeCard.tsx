@@ -6,6 +6,7 @@ interface Props {
 }
 
 function dismissKey(date: string) {
+  // Legacy internal key: kept as "swingcal" so dismissals saved before the rename still apply.
   return `swingcal.gratitude.dismissed.${date}`
 }
 

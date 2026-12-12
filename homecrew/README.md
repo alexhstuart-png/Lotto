@@ -1,8 +1,13 @@
-# SwingCal
+# ShiftIntel HomeCrew
 
-The shared family calendar for shift and FIFO families. One calendar per
-household, a roster per person, plans and notes that sync live between
-partners, installable on a phone as an app.
+HomeCrew, by ShiftIntel: the home calendar built around your roster. One
+calendar per household, a roster per person, plans and notes that sync live
+between everyone at home, installable on a phone as an app.
+
+Naming lives in `src/lib/brand.ts` (everyday name HomeCrew, full name
+ShiftIntel HomeCrew, byline "by ShiftIntel"). The database keeps its `cal_`
+prefix and a couple of browser storage keys keep their original internal
+names; see "Legacy internal keys" below.
 
 Built with Vite, React and TypeScript on Supabase (auth, Postgres, realtime
 broadcast), deployed to Netlify as a PWA.
@@ -12,9 +17,9 @@ broadcast), deployed to Netlify as a PWA.
 Requirements: Node 22 or newer.
 
 ```bash
-cd swingcal
+cd homecrew
 npm install
-cp .env.example .env     # then fill in the two values below
+cp .env.example .env     # then fill in the values below
 npm run dev              # http://localhost:5173
 ```
 
@@ -30,10 +35,11 @@ Scripts:
 
 ## Environment variables
 
-Both are read at build time by Vite and are safe to expose in the browser.
+All are read at build time by Vite and are safe to expose in the browser.
 
 | Variable                        | Where to find it                                    |
 | ------------------------------- | --------------------------------------------------- |
+| `VITE_APP_URL`                  | The public address of the app, no trailing slash, e.g. `https://homecrew.shiftintel.example`. Drives auth redirects, the manifest `start_url` and `scope`, the canonical link and share links. Leave empty for localhost. |
 | `VITE_SUPABASE_URL`             | Supabase > Project Settings > API > Project URL      |
 | `VITE_SUPABASE_PUBLISHABLE_KEY` | Supabase > Project Settings > API Keys > Publishable |
 | `VITE_VAPID_PUBLIC_KEY`         | From `npx web-push generate-vapid-keys` (see below)  |
@@ -46,16 +52,25 @@ Environment variables.
 
 ## Supabase Auth URL settings
 
-Auth emails (confirmation and password reset) link back to the app, so
-Supabase must know the deployed address. In the Supabase dashboard go to
-Authentication > URL Configuration and set:
+Auth emails (confirmation and password reset) link back to the app at
+`VITE_APP_URL`, so Supabase must know that address. HomeCrew is served from
+its own subdomain of the ShiftIntel domain (for example
+`https://homecrew.shiftintel.example`), never from a path under the main
+site. In the Supabase dashboard go to Authentication > URL Configuration and
+set:
 
-- **Site URL**: `https://YOUR-SITE.netlify.app` (or your custom domain)
+- **Site URL**: the HomeCrew subdomain, exactly as in `VITE_APP_URL`
 - **Redirect URLs**, add each of:
-  - `https://YOUR-SITE.netlify.app/**`
-  - `https://YOUR-SITE.netlify.app/reset`
+  - `https://homecrew.YOUR-DOMAIN/**`
+  - `https://homecrew.YOUR-DOMAIN/reset`
+  - `https://YOUR-SITE.netlify.app/**` while the Netlify address is still in use
   - `http://localhost:5173/**` (for local development)
   - any Netlify deploy preview pattern you use, e.g. `https://*--YOUR-SITE.netlify.app/**`
+
+When the address changes, update all three together: `VITE_APP_URL` on
+Netlify, the Supabase Site URL and redirect list, and the Stripe `APP_URL`
+function secret (see Subscriptions), then redeploy so the manifest picks up
+the new `start_url`.
 
 The password reset link lands on `/reset`, where the app shows the "Set a new
 password" form. Netlify serves `index.html` for that path through the SPA
@@ -68,16 +83,31 @@ message and the person signs in afterwards.
 ## Deploying to Netlify
 
 1. New site from Git, pick this repository.
-2. While SwingCal lives inside the Lotto repo, set **Base directory** to
-   `swingcal`. The `netlify.toml` in that folder supplies the build command
+2. While HomeCrew lives inside the Lotto repo, set **Base directory** to
+   `homecrew`. The `netlify.toml` in that folder supplies the build command
    (`npm ci && npm run build`), publish directory (`dist`), the SPA fallback,
    and no-cache headers for the service worker.
-3. Add the two environment variables above.
-4. Deploy, then put the Netlify address into the Supabase Auth URL settings.
+3. Add the environment variables above, with `VITE_APP_URL` set to the final
+   subdomain.
+4. Deploy, then put the address into the Supabase Auth URL settings.
+
+### Custom subdomain on Netlify
+
+1. Site configuration > Domain management > Add a domain: enter
+   `homecrew.YOUR-DOMAIN`.
+2. At your DNS provider add a CNAME record for `homecrew` pointing at
+   `YOUR-SITE.netlify.app` (Netlify shows the exact target). If the main
+   ShiftIntel domain is on Netlify DNS, add the record there instead.
+3. Wait for the certificate (Domain management > HTTPS, "Verify DNS
+   configuration", then "Provision certificate").
+4. Set the subdomain as the **primary domain** so the Netlify address
+   redirects to it.
+5. Set `VITE_APP_URL=https://homecrew.YOUR-DOMAIN` in the Netlify environment
+   variables, redeploy, and update the Supabase and Stripe settings above.
 
 ## Database
 
-Everything SwingCal owns in Postgres starts with `cal_` so it can share a
+Everything HomeCrew owns in Postgres starts with `cal_` so it can share a
 project with other apps. The full schema, row level security and the two
 onboarding RPCs are in `supabase/migrations/0001_init.sql`.
 
@@ -162,7 +192,7 @@ and refetched whenever the viewed year changes.
 
 ## Gratitude reminders (Web Push)
 
-Each evening SwingCal asks "What are 2 things you were grateful for today?".
+Each evening HomeCrew asks "What are 2 things you were grateful for today?".
 Entries live in `cal_gratitude`, per user settings in `cal_user_settings` and
 browser push subscriptions in `cal_push_subscriptions`
 (`supabase/migrations/0002_gratitude.sql`). Pushes are sent by the Edge
@@ -349,8 +379,10 @@ first; the go live checklist is at the end.
 ### 1. Stripe test mode setup
 
 1. In the Stripe Dashboard switch to **Test mode** (toggle at the top right).
-2. Products > Add product: "SwingCal". Add two recurring prices, monthly and
-   yearly. Copy both price ids (`price_...`).
+2. Products > Add product: "ShiftIntel HomeCrew". Add two recurring prices,
+   monthly and yearly. Copy both price ids (`price_...`).
+   Under Settings > Business > Public details set the statement descriptor
+   to `SHIFTINTEL HOMECREW` (22 characters max) so card statements make sense.
 3. Settings > Billing > Customer portal: turn it on, allow customers to update
    payment methods and cancel. Save.
 4. Developers > API keys: copy the **test** secret key (`sk_test_...`).
@@ -375,7 +407,8 @@ supabase functions deploy stripe-webhook --no-verify-jwt
 ```
 
 `APP_URL` is where Checkout sends people back and the only origin the
-functions answer CORS for. For local testing set it to your dev URL.
+functions answer CORS for. It must match `VITE_APP_URL` exactly (the HomeCrew
+subdomain). For local testing set it to your dev URL.
 
 ### 4. Webhook
 
@@ -431,6 +464,22 @@ update your card"; open the portal as the billing owner and as another member.
       email, and tax settings if you charge GST.
 - [ ] Run `billing_proof.sql` once more against production.
 - [ ] Keep test mode around for the Stripe CLI; never put a live key in `.env`.
+
+## Legacy internal keys
+
+Two browser storage keys keep the original internal name so that state saved
+before the rename still works. They are never shown to anyone and must not
+change:
+
+- `swingcal.visibility` in localStorage (`src/lib/visibility.ts`), the last
+  visibility choice for new plans.
+- `swingcal.gratitude.dismissed.<date>` in sessionStorage
+  (`src/components/GratitudeCard.tsx`), the "Not now" dismissal.
+
+The service worker's caches are now named `homecrew-*-v2`; on activation it
+deletes any other cache on the origin, so people who installed the app under
+the old name pick up the new build cleanly. The Supabase auth storage key and
+the realtime channel name never contained the product name.
 
 ## Before selling
 

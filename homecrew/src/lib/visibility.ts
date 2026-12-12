@@ -55,6 +55,7 @@ export function visibleEvent<T extends EventLike>(event: T, viewerId: string | n
   return null
 }
 
+// Legacy internal key: kept as "swingcal" so the remembered choice survives the rename.
 const LAST_CHOICE_KEY = 'swingcal.visibility'
 
 export function isVisibility(x: unknown): x is Visibility {

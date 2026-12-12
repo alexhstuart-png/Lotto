@@ -1,4 +1,4 @@
-/* SwingCal design tokens: light by default, dark via prefers-color-scheme. */
+/* HomeCrew design tokens: light by default, dark via prefers-color-scheme. */
 :root {
   --bg: #f6f7fb;
   --surface: #ffffff;
@@ -158,6 +158,10 @@ button { cursor: pointer; }
 .brand-mark { width: 40px; height: 40px; border-radius: 12px; background: var(--accent); display: grid; place-items: center; color: var(--accent-ink); font-weight: 800; }
 .brand h1 { margin: 0; font-size: 22px; }
 .brand p { margin: 0; font-size: 14px; color: var(--muted); }
+.brand .byline { font-size: 12px; letter-spacing: 0.02em; text-transform: uppercase; margin-bottom: 2px; }
+.wordmark { font-weight: 800; letter-spacing: -0.01em; }
+.wordmark-accent { color: var(--accent); }
+.app-footer { text-align: center; font-size: 13px; color: var(--muted); padding: 20px 0 8px; }
 .auth-card h2 { margin: 0 0 14px; font-size: 20px; }
 .auth-links { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 

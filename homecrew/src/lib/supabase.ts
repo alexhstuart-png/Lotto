@@ -19,6 +19,13 @@ export const supabase = createClient(url, key, {
   realtime: { params: { eventsPerSecond: 5 } },
 })
 
+/**
+ * The public address of the app, e.g. https://homecrew.example.com, from
+ * VITE_APP_URL. Used for auth redirects and share links so nothing assumes
+ * the app sits at the root of the main site. Falls back to the current origin
+ * in local development.
+ */
 export function siteOrigin(): string {
-  return window.location.origin
+  const configured = (import.meta.env.VITE_APP_URL ?? '').trim().replace(/\/+$/, '')
+  return configured || window.location.origin
 }

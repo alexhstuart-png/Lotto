@@ -1,0 +1,320 @@
+import { useCallback, useMemo, useState, type FormEvent } from 'react'
+import { formatTime, longDate, parseTimeFromText, shortDate } from '../lib/dates'
+import { effectiveShift, rosterShift, SHIFT_LABEL, type Shift } from '../lib/roster'
+import type { CalEvent, EventInput, Person } from '../lib/types'
+import { addEvent, editEvent, eventsOn, removeEvent, saveDayNote, setShiftOverride, type AppState } from '../state/store'
+import { Sheet } from './Sheet'
+import { ShiftTag } from './ShiftTag'
+import { useAutosaveText } from './useAutosave'
+
+interface Props {
+  state: AppState
+  iso: string
+  onClose: () => void
+}
+
+const SHIFT_CHOICES: Shift[] = ['D', 'N', 'O', 'L']
+
+export function DaySheet({ state, iso, onClose }: Props) {
+  const overrides = useMemo(() => new Map(Object.entries(state.overrides)), [state.overrides])
+  const events = useMemo(() => eventsOn(state.events, iso), [state.events, iso])
+  const peopleById = useMemo(() => new Map(state.people.map((p) => [p.id, p])), [state.people])
+  const [editing, setEditing] = useState<string | null>(null)
+
+  return (
+    <Sheet title={longDate(iso)} onClose={onClose}>
+      <section aria-labelledby="shifts-h">
+        <h3 id="shifts-h" className="label">
+          Shifts
+        </h3>
+        {state.people.length === 0 && <p className="hint">Add people in Settings to roster their shifts.</p>}
+        {state.people.map((p) => (
+          <PersonShiftRow key={p.id} person={p} iso={iso} overrides={overrides} />
+        ))}
+      </section>
+
+      <section className="section" aria-labelledby="plans-h">
+        <h3 id="plans-h" className="label">
+          Plans
+        </h3>
+        {events.length === 0 && <p className="hint">No plans yet for this day.</p>}
+        {events.map((e) =>
+          editing === e.id ? (
+            <PlanForm
+              key={e.id}
+              people={state.people}
+              initial={e}
+              onCancel={() => setEditing(null)}
+              onSave={async (input) => {
+                await editEvent(e.id, input)
+                setEditing(null)
+              }}
+            />
+          ) : (
+            <div className="plan" key={e.id}>
+              <div className="time">{e.start_time ? formatTime(e.start_time) : 'All day'}</div>
+              <div className="body">
+                <div className="title">{e.title}</div>
+                <div className="who">
+                  <span
+                    className="dot"
+                    style={{ '--person': (e.person_id && peopleById.get(e.person_id)?.color) || 'var(--muted)' } as React.CSSProperties}
+                    aria-hidden="true"
+                  />
+                  {e.person_id ? peopleById.get(e.person_id)?.name ?? 'Someone' : 'Everyone'}
+                  {e.end_date && e.end_date !== e.date ? ` · ${shortDate(e.date)} to ${shortDate(e.end_date)}` : ''}
+                </div>
+                {e.note && <div className="note">{e.note}</div>}
+              </div>
+              <div className="actions">
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEditing(e.id)} aria-label={`Edit ${e.title}`}>
+                  Edit
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  style={{ color: 'var(--danger)' }}
+                  onClick={() => void removeEvent(e.id)}
+                  aria-label={`Delete ${e.title}`}
+                >
+                  Delete
+                </button>
+              </div>
+            </div>
+          ),
+        )}
+        <QuickAdd iso={iso} people={state.people} />
+      </section>
+
+      <DayNote iso={iso} remote={state.dayNotes[iso] ?? ''} />
+    </Sheet>
+  )
+}
+
+function PersonShiftRow({ person, iso, overrides }: { person: Person; iso: string; overrides: Map<string, Shift> }) {
+  const current = effectiveShift(person, iso, overrides)
+  const fromRoster = person.roster ? rosterShift(person.roster, iso) : null
+  const isOverridden = overrides.has(`${person.id}|${iso}`)
+  return (
+    <div className="person-shift">
+      <span className="name">
+        <span className="dot" style={{ '--person': person.color } as React.CSSProperties} aria-hidden="true" />
+        {person.name}
+        {current && <ShiftTag shift={current} large />}
+      </span>
+      <div className="seg" role="group" aria-label={`${person.name}'s shift`}>
+        {person.roster && (
+          <button
+            type="button"
+            aria-pressed={!isOverridden}
+            onClick={() => void setShiftOverride(person.id, iso, null)}
+            title={fromRoster ? `Roster says ${SHIFT_LABEL[fromRoster]}` : undefined}
+          >
+            Roster
+          </button>
+        )}
+        {SHIFT_CHOICES.map((s) => (
+          <button
+            key={s}
+            type="button"
+            aria-pressed={isOverridden && current === s}
+            onClick={() => void setShiftOverride(person.id, iso, s)}
+          >
+            {SHIFT_LABEL[s]}
+          </button>
+        ))}
+        {!person.roster && isOverridden && (
+          <button type="button" aria-pressed={false} onClick={() => void setShiftOverride(person.id, iso, null)}>
+            Clear
+          </button>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function QuickAdd({ iso, people }: { iso: string; people: Person[] }) {
+  const [text, setText] = useState('')
+  const [who, setWho] = useState<string>('')
+  const [showNote, setShowNote] = useState(false)
+  const [note, setNote] = useState('')
+  const [busy, setBusy] = useState(false)
+  const parsed = parseTimeFromText(text)
+
+  async function submit(e: FormEvent) {
+    e.preventDefault()
+    if (!parsed.title.trim() || busy) return
+    setBusy(true)
+    const ok = await addEvent({
+      person_id: who || null,
+      date: iso,
+      end_date: null,
+      start_time: parsed.time,
+      title: parsed.title.trim().slice(0, 140),
+      note: note.trim() ? note.trim().slice(0, 2000) : null,
+    })
+    setBusy(false)
+    if (ok) {
+      setText('')
+      setNote('')
+      setShowNote(false)
+    }
+  }
+
+  return (
+    <form onSubmit={submit} className="plan-form" aria-label="Add a plan">
+      <div className="quick">
+        <input
+          className="input"
+          aria-label="New plan"
+          placeholder="Add a plan, e.g. Dinner 6pm"
+          maxLength={160}
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          data-autofocus
+        />
+        <button type="submit" className="btn btn-primary" disabled={!parsed.title.trim() || busy}>
+          Add
+        </button>
+      </div>
+      <div className="row row-wrap" style={{ marginTop: 8 }}>
+        <label className="visually-hidden" htmlFor={`who-${iso}`}>
+          Who is this for
+        </label>
+        <select id={`who-${iso}`} className="select" style={{ width: 'auto', minHeight: 36 }} value={who} onChange={(e) => setWho(e.target.value)}>
+          <option value="">Everyone</option>
+          {people.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.name}
+            </option>
+          ))}
+        </select>
+        {parsed.time && <span className="small muted">at {formatTime(parsed.time)}</span>}
+        {!showNote && (
+          <button type="button" className="link" onClick={() => setShowNote(true)}>
+            Add a note
+          </button>
+        )}
+      </div>
+      {showNote && (
+        <div className="field" style={{ marginTop: 8, marginBottom: 0 }}>
+          <label htmlFor={`qnote-${iso}`}>Note</label>
+          <textarea id={`qnote-${iso}`} className="textarea" style={{ minHeight: 64 }} maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} />
+        </div>
+      )}
+    </form>
+  )
+}
+
+function PlanForm({
+  people,
+  initial,
+  onSave,
+  onCancel,
+}: {
+  people: Person[]
+  initial: CalEvent
+  onSave: (input: EventInput) => Promise<void>
+  onCancel: () => void
+}) {
+  const [title, setTitle] = useState(initial.title)
+  const [time, setTime] = useState(initial.start_time ?? '')
+  const [who, setWho] = useState(initial.person_id ?? '')
+  const [endDate, setEndDate] = useState(initial.end_date ?? '')
+  const [note, setNote] = useState(initial.note ?? '')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  async function submit(e: FormEvent) {
+    e.preventDefault()
+    if (!title.trim()) {
+      setError('Give the plan a title')
+      return
+    }
+    if (endDate && endDate < initial.date) {
+      setError('The end date cannot be before the start')
+      return
+    }
+    setBusy(true)
+    await onSave({
+      person_id: who || null,
+      date: initial.date,
+      end_date: endDate || null,
+      start_time: time || null,
+      title: title.trim().slice(0, 140),
+      note: note.trim() ? note.trim().slice(0, 2000) : null,
+    })
+    setBusy(false)
+  }
+
+  return (
+    <form className="plan-form" onSubmit={submit} aria-label={`Edit ${initial.title}`}>
+      <div className="field">
+        <label htmlFor={`t-${initial.id}`}>Title</label>
+        <input id={`t-${initial.id}`} className="input" maxLength={140} value={title} onChange={(e) => setTitle(e.target.value)} data-autofocus />
+      </div>
+      <div className="row row-wrap">
+        <div className="field grow">
+          <label htmlFor={`tm-${initial.id}`}>Time</label>
+          <input id={`tm-${initial.id}`} className="input" type="time" value={time} onChange={(e) => setTime(e.target.value)} />
+        </div>
+        <div className="field grow">
+          <label htmlFor={`w-${initial.id}`}>Who</label>
+          <select id={`w-${initial.id}`} className="select" value={who} onChange={(e) => setWho(e.target.value)}>
+            <option value="">Everyone</option>
+            {people.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+      <div className="field">
+        <label htmlFor={`ed-${initial.id}`}>Ends on (optional, for trips and leave)</label>
+        <input id={`ed-${initial.id}`} className="input" type="date" min={initial.date} value={endDate} onChange={(e) => setEndDate(e.target.value)} />
+      </div>
+      <div className="field">
+        <label htmlFor={`n-${initial.id}`}>Note</label>
+        <textarea id={`n-${initial.id}`} className="textarea" style={{ minHeight: 64 }} maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} />
+      </div>
+      {error && (
+        <p className="error-text" role="alert">
+          {error}
+        </p>
+      )}
+      <div className="row">
+        <button type="button" className="btn" onClick={onCancel} disabled={busy}>
+          Cancel
+        </button>
+        <button type="submit" className="btn btn-primary grow" disabled={busy}>
+          Save
+        </button>
+      </div>
+    </form>
+  )
+}
+
+function DayNote({ iso, remote }: { iso: string; remote: string }) {
+  const save = useCallback((v: string) => saveDayNote(iso, v), [iso])
+  const { text, onChange, flush, status } = useAutosaveText(remote, save)
+  return (
+    <section className="section" aria-labelledby="dnote-h">
+      <h3 id="dnote-h" className="label">
+        Day note
+      </h3>
+      <textarea
+        className="textarea"
+        aria-label="Day note"
+        placeholder="Anything to remember about this day"
+        maxLength={4000}
+        value={text}
+        onChange={(e) => onChange(e.target.value)}
+        onBlur={() => void flush()}
+      />
+      <div className="saving" aria-live="polite">
+        {status === 'saving' ? 'Saving...' : status === 'saved' ? 'Saved' : ''}
+      </div>
+    </section>
+  )
+}

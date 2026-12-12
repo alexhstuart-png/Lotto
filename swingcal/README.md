@@ -37,9 +37,12 @@ Both are read at build time by Vite and are safe to expose in the browser.
 | `VITE_SUPABASE_URL`             | Supabase > Project Settings > API > Project URL      |
 | `VITE_SUPABASE_PUBLISHABLE_KEY` | Supabase > Project Settings > API Keys > Publishable |
 | `VITE_VAPID_PUBLIC_KEY`         | From `npx web-push generate-vapid-keys` (see below)  |
+| `VITE_PRICE_MONTHLY`            | Display price for the Subscribe screen, e.g. `'$4.99'` (quote it so the `$` is kept) |
+| `VITE_PRICE_YEARLY`             | Display price for the yearly plan, e.g. `'$39'`      |
 
-Never put the secret (service role) key anywhere in this project. On Netlify,
-set the same two variables under Site configuration > Environment variables.
+Never put the secret (service role) key or any Stripe secret anywhere in this
+project. On Netlify, set the same variables under Site configuration >
+Environment variables.
 
 ## Supabase Auth URL settings
 
@@ -291,13 +294,146 @@ date limit and merged into the store, so a countdown can be years away.
 All counting uses local calendar dates, never timestamps
 (`src/lib/countdown.ts`, tested).
 
+## Subscriptions (Stripe)
+
+One subscription per household, 14 day free trial, 7 day grace after a failed
+payment, then read only. Everything is built and tested in Stripe **test mode**
+first; the go live checklist is at the end.
+
+### How it works
+
+- `supabase/migrations/0006_billing.sql` adds the billing columns to
+  `cal_households` (`trial_ends_at`, `stripe_customer_id`,
+  `stripe_subscription_id`, `subscription_status`, `current_period_end`,
+  `billing_owner`) and `cal_stripe_events` (processed webhook ids). Existing
+  households get a fresh 14 day trial. Clients can only update `name` and
+  `type` on a household (column privileges), so nobody can extend their own
+  trial from the browser.
+- `cal_private.household_active(id)` is true during the trial, while the
+  subscription is `active` or `trialing`, or while `past_due` within 7 days of
+  `current_period_end`. Every insert, update and delete policy on
+  `cal_events`, `cal_day_notes`, `cal_month_notes`, `cal_shift_overrides`,
+  `cal_people` and `cal_gratitude` requires it. Reads are untouched, so a
+  lapsed household still sees everything. Per user settings and push
+  subscriptions stay writable so reminders can be turned off.
+- `supabase/tests/billing_proof.sql` proves it: run it in the SQL editor after
+  the migration. It creates a lapsed household inside a transaction, checks
+  reads work and every write is refused (including the billing columns),
+  flips it to active as the service role, checks writes work, checks the grace
+  boundary, prints `billing proof passed` and rolls back.
+- Edge Functions (Deno, `supabase/functions/`):
+  - `create-checkout-session`: any member, `{ plan: 'monthly' | 'yearly' }`.
+    Creates or reuses the Stripe customer, opens Checkout in subscription
+    mode with the household id as `client_reference_id` and in the
+    subscription metadata, and refuses if the household already has a
+    subscription. Returns the Checkout URL.
+  - `create-portal-session`: billing owner only. Returns a Customer Portal URL.
+  - `stripe-webhook`: verifies the signature with `STRIPE_WEBHOOK_SECRET`,
+    records the event id in `cal_stripe_events` (duplicates are acknowledged
+    and skipped), then updates the household with the service role. Handles
+    `checkout.session.completed`, `customer.subscription.created`,
+    `customer.subscription.updated`, `customer.subscription.deleted` and
+    `invoice.payment_failed`. Nothing from the browser is trusted; the
+    household is matched by the metadata set at checkout.
+- The app mirrors the rule in `src/lib/billing.ts` (`accessState`, tested)
+  to show the trial banner ("Free trial, N days left"), the failed payment
+  banner, and the read only state where every write control is disabled with
+  the reason "Subscribe to keep adding to your calendar". The Subscribe screen
+  offers monthly or yearly; after Checkout the app returns to
+  `/?billing=success` and polls the household for up to 20 seconds while the
+  webhook lands. Settings > Subscription shows status, renewal date, who
+  pays, and "Manage subscription" for the billing owner.
+- No card data ever touches the app or the database. Checkout and the portal
+  are Stripe hosted pages.
+
+### 1. Stripe test mode setup
+
+1. In the Stripe Dashboard switch to **Test mode** (toggle at the top right).
+2. Products > Add product: "SwingCal". Add two recurring prices, monthly and
+   yearly. Copy both price ids (`price_...`).
+3. Settings > Billing > Customer portal: turn it on, allow customers to update
+   payment methods and cancel. Save.
+4. Developers > API keys: copy the **test** secret key (`sk_test_...`).
+
+### 2. Apply the migration and the proof
+
+Run `supabase/migrations/0006_billing.sql` in the SQL editor (after 0005),
+then `supabase/tests/billing_proof.sql`. It must end with `billing proof passed`.
+
+### 3. Secrets and deploy
+
+```bash
+supabase secrets set \
+  STRIPE_SECRET_KEY=sk_test_... \
+  STRIPE_PRICE_MONTHLY=price_... \
+  STRIPE_PRICE_YEARLY=price_... \
+  APP_URL=https://your-site.netlify.app
+
+supabase functions deploy create-checkout-session
+supabase functions deploy create-portal-session
+supabase functions deploy stripe-webhook --no-verify-jwt
+```
+
+`APP_URL` is where Checkout sends people back and the only origin the
+functions answer CORS for. For local testing set it to your dev URL.
+
+### 4. Webhook
+
+In Stripe: Developers > Webhooks > Add endpoint, URL
+`https://<project-ref>.supabase.co/functions/v1/stripe-webhook`, events
+`checkout.session.completed`, `customer.subscription.created`,
+`customer.subscription.updated`, `customer.subscription.deleted`,
+`invoice.payment_failed`. Copy the signing secret (`whsec_...`) and:
+
+```bash
+supabase secrets set STRIPE_WEBHOOK_SECRET=whsec_...
+```
+
+To test locally with the Stripe CLI instead:
+
+```bash
+stripe login
+stripe listen --forward-to https://<project-ref>.supabase.co/functions/v1/stripe-webhook
+# use the whsec_ it prints as STRIPE_WEBHOOK_SECRET while testing
+stripe trigger checkout.session.completed
+stripe trigger invoice.payment_failed
+```
+
+### 5. Test cards
+
+On the Checkout page in test mode, any future expiry and any CVC:
+
+| Card                  | Result                                   |
+| --------------------- | ---------------------------------------- |
+| `4242 4242 4242 4242` | Succeeds                                 |
+| `4000 0000 0000 3220` | 3D Secure challenge, then succeeds       |
+| `4000 0000 0000 9995` | Declined (insufficient funds)            |
+| `4000 0000 0000 0341` | Attaches, then the first payment fails (puts the subscription in `past_due`) |
+
+Set `VITE_PRICE_MONTHLY` and `VITE_PRICE_YEARLY` in `.env` and on Netlify to
+the prices you created, so the Subscribe screen matches Stripe.
+
+Things to try: subscribe from a trial household and watch the banner go away;
+in the Dashboard cancel the subscription and watch the app go read only after
+a refresh; use the `0341` card to land in `past_due` and see "Payment failed,
+update your card"; open the portal as the billing owner and as another member.
+
+### Go live checklist
+
+- [ ] Switch the Dashboard to live mode and recreate the product and both
+      prices. Update `STRIPE_PRICE_MONTHLY` / `STRIPE_PRICE_YEARLY`.
+- [ ] Replace `STRIPE_SECRET_KEY` with the live `sk_live_...` key.
+- [ ] Add a live webhook endpoint with the same five events and set the live
+      `STRIPE_WEBHOOK_SECRET`.
+- [ ] Set `APP_URL` to the real domain, and `VITE_PRICE_*` to the live prices.
+- [ ] Turn on the live Customer Portal with the same settings.
+- [ ] Fill in Stripe's business details, statement descriptor and support
+      email, and tax settings if you charge GST.
+- [ ] Run `billing_proof.sql` once more against production.
+- [ ] Keep test mode around for the Stripe CLI; never put a live key in `.env`.
+
 ## Before selling
 
-- **Stripe subscriptions per household.** Add `cal_subscriptions` (household_id,
-  stripe_customer_id, status, current_period_end), a Stripe Checkout and Customer
-  Portal flow, and a webhook (Netlify function or Supabase Edge Function) that
-  keeps the status current. Gate writes in RLS on an active status, keep reads
-  open so a lapsed family can still see their calendar.
 - **Custom SMTP for auth emails.** Supabase's built in sender is rate limited and
   lands in spam. Connect Resend, Postmark or similar under Authentication > SMTP
   and brand the confirmation and reset templates.

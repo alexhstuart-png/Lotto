@@ -396,3 +396,19 @@ ol.steps li + li { margin-top: 4px; }
 .cdtoggle { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); font-size: 13px; font-weight: 600; color: var(--muted); }
 .cdtoggle[aria-pressed='true'] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 .cdtoggle:disabled { opacity: 0.5; cursor: default; }
+
+/* ---- Billing ---- */
+.banner { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 12px 14px; margin-bottom: 12px; border-radius: var(--radius); border: 1px solid var(--line); background: var(--surface); }
+.banner .small { color: var(--muted); }
+.banner-trial { background: var(--accent-soft); border-color: var(--accent); }
+.banner-warn { background: var(--shift-l-tint); border-color: var(--shift-l); }
+.banner-locked { background: var(--danger-soft); border-color: var(--danger); }
+.plans { display: grid; gap: 12px; grid-template-columns: 1fr; margin: 12px 0; }
+@media (min-width: 520px) { .plans { grid-template-columns: 1fr 1fr; } }
+.plan-card { display: flex; flex-direction: column; gap: 8px; padding: 16px; border-radius: var(--radius); border: 1px solid var(--line); background: var(--surface); }
+.plan-title { font-weight: 700; font-size: 17px; }
+.price strong { font-size: 30px; line-height: 1.1; }
+.locked-hint { color: var(--danger); font-weight: 600; }
+.sub-status { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 0 0 12px; font-size: 15px; }
+.sub-status dt { color: var(--muted); }
+.sub-status dd { margin: 0; }

@@ -442,3 +442,38 @@ export async function deletePushSubscription(endpoint: string): Promise<void> {
     'Could not remove the notification subscription',
   )
 }
+
+// ---------------------------------------------------------------------------
+// Billing (Stripe, via Edge Functions; the browser never talks to Stripe's API)
+
+export type BillingPlan = 'monthly' | 'yearly'
+
+async function invokeBilling(fn: string, body: Record<string, unknown>): Promise<{ url: string }> {
+  const { data, error } = await supabase.functions.invoke<{ url?: string; error?: string }>(fn, { body })
+  if (error) {
+    // supabase-js wraps non-2xx responses; the function's JSON body carries the reason.
+    const ctx = (error as { context?: Response }).context
+    let message = 'Could not reach billing'
+    if (ctx && typeof ctx.json === 'function') {
+      try {
+        const j = (await ctx.json()) as { error?: string }
+        if (j.error) message = j.error
+      } catch {
+        /* keep default */
+      }
+    }
+    throw new ApiError(message)
+  }
+  if (!data?.url) throw new ApiError(data?.error ?? 'Could not reach billing')
+  return { url: data.url }
+}
+
+/** Starts Stripe Checkout for this household. Resolves with the page to send the user to. */
+export function createCheckoutSession(plan: BillingPlan): Promise<{ url: string }> {
+  return invokeBilling('create-checkout-session', { plan })
+}
+
+/** Opens the Stripe customer portal. Billing owner only; the function checks. */
+export function createPortalSession(): Promise<{ url: string }> {
+  return invokeBilling('create-portal-session', {})
+}

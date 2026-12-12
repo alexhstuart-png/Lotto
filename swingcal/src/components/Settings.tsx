@@ -3,16 +3,20 @@ import { describeRoster } from '../lib/roster'
 import type { Person } from '../lib/types'
 import { COPY, HOUSEHOLD_TYPES } from '../lib/copy'
 import { pushBlockedReason, subscribeToPush, unsubscribeFromPush } from '../lib/push'
-import { addPerson, effectiveSettings, householdCopy, PERSON_COLORS, registerPushSubscription, removePerson, renameHousehold, setHouseholdType, showWhosHome, signOut, unregisterPushSubscription, updatePerson, updateSettings, type AppState } from '../state/store'
+import { LOCKED_MESSAGE } from '../lib/billing'
+import { access, addPerson, billingOwnerPerson, canWrite, effectiveSettings, householdCopy, isBillingOwner, openBillingPortal, PERSON_COLORS, registerPushSubscription, removePerson, renameHousehold, setHouseholdType, showWhosHome, signOut, unregisterPushSubscription, updatePerson, updateSettings, type AppState } from '../state/store'
 import { showToast } from '../state/toast'
 import { RosterEditor } from './RosterEditor'
 
 interface Props {
   state: AppState
+  onSubscribe: () => void
 }
 
-export function Settings({ state }: Props) {
+export function Settings({ state, onSubscribe }: Props) {
   const household = state.household!
+  const locked = !canWrite(state)
+  const lockTitle = locked ? LOCKED_MESSAGE : undefined
   const [rosterFor, setRosterFor] = useState<string | null>(null)
   const [newName, setNewName] = useState('')
   const [calName, setCalName] = useState(household.name)
@@ -62,6 +66,11 @@ export function Settings({ state }: Props) {
       <section className="card" aria-labelledby="people-h">
         <h2 id="people-h">People</h2>
         <p className="hint">{copy.peopleHint}</p>
+        {locked && (
+          <p className="hint locked-hint" role="status">
+            Read only. {LOCKED_MESSAGE}.
+          </p>
+        )}
         <ul className="people">
           {state.people.map((p) => (
             <li key={p.id}>
@@ -85,17 +94,19 @@ export function Settings({ state }: Props) {
               ) : (
                 <>
                   <span className="pname">
-                    <ColorPicker person={p} />
+                    <ColorPicker person={p} locked={locked} />
                     <span>{p.name}</span>
                     {p.user_id && <span className="small muted">{p.user_id === state.user?.id ? '(you)' : '(signed in)'}</span>}
                   </span>
                   <div className="pactions">
-                    <button type="button" className="btn btn-sm" onClick={() => setRosterFor(p.id)}>
+                    <button type="button" className="btn btn-sm" onClick={() => setRosterFor(p.id)} disabled={locked} title={lockTitle}>
                       {p.roster ? 'Edit roster' : 'Set roster'}
                     </button>
                     <button
                       type="button"
                       className="btn btn-sm btn-ghost"
+                      disabled={locked}
+                      title={lockTitle}
                       onClick={() => {
                         setRenaming(p.id)
                         setRenameText(p.name)
@@ -114,7 +125,7 @@ export function Settings({ state }: Props) {
                           </button>
                         </>
                       ) : (
-                        <button type="button" className="btn btn-sm btn-ghost" style={{ color: 'var(--danger)' }} onClick={() => setConfirmRemove(p.id)}>
+                        <button type="button" className="btn btn-sm btn-ghost" style={{ color: 'var(--danger)' }} onClick={() => setConfirmRemove(p.id)} disabled={locked} title={lockTitle}>
                           Remove
                         </button>
                       ))}
@@ -126,8 +137,8 @@ export function Settings({ state }: Props) {
           ))}
         </ul>
         <form className="row" onSubmit={add} style={{ marginTop: 10 }}>
-          <input className="input grow" aria-label="Name of person to add" placeholder="Add a person, e.g. Kids" maxLength={40} value={newName} onChange={(e) => setNewName(e.target.value)} />
-          <button type="submit" className="btn btn-primary" disabled={!newName.trim()}>
+          <input className="input grow" aria-label="Name of person to add" placeholder={locked ? LOCKED_MESSAGE : 'Add a person, e.g. Kids'} maxLength={40} value={newName} onChange={(e) => setNewName(e.target.value)} disabled={locked} title={lockTitle} />
+          <button type="submit" className="btn btn-primary" disabled={locked || !newName.trim()} title={lockTitle}>
             Add
           </button>
         </form>
@@ -154,8 +165,8 @@ export function Settings({ state }: Props) {
       <section className="card" aria-labelledby="calname-h">
         <h2 id="calname-h">Calendar</h2>
         <form className="row" onSubmit={saveCalName} style={{ marginBottom: 12 }}>
-          <input className="input grow" aria-label="Calendar name" maxLength={80} value={calName} onChange={(e) => setCalName(e.target.value)} />
-          <button type="submit" className="btn btn-primary" disabled={!calName.trim() || calName.trim() === household.name}>
+          <input className="input grow" aria-label="Calendar name" maxLength={80} value={calName} onChange={(e) => setCalName(e.target.value)} disabled={locked} title={lockTitle} />
+          <button type="submit" className="btn btn-primary" disabled={locked || !calName.trim() || calName.trim() === household.name} title={lockTitle}>
             Save
           </button>
         </form>
@@ -164,7 +175,7 @@ export function Settings({ state }: Props) {
         </div>
         <div className="typepick" role="group" aria-label="Calendar type">
           {HOUSEHOLD_TYPES.map((t) => (
-            <button key={t} type="button" aria-pressed={household.type === t} onClick={() => household.type !== t && void setHouseholdType(t)}>
+            <button key={t} type="button" aria-pressed={household.type === t} disabled={locked} title={lockTitle} onClick={() => household.type !== t && void setHouseholdType(t)}>
               {COPY[t].typeLabel}
               <span>{COPY[t].typeHint}</span>
             </button>
@@ -185,6 +196,8 @@ export function Settings({ state }: Props) {
           <input id="whoshome" type="checkbox" className="toggle" role="switch" checked={showWhosHome(state)} onChange={(e) => void updateSettings({ show_whos_home: e.target.checked })} />
         </div>
       </section>
+
+      <SubscriptionSettings state={state} onSubscribe={onSubscribe} />
 
       <section className="card" aria-labelledby="install-h">
         <h2 id="install-h">Install on your phone</h2>
@@ -221,6 +234,91 @@ export function Settings({ state }: Props) {
       {rosterPerson && <RosterEditor person={rosterPerson} onClose={() => setRosterFor(null)} />}
     </div>
   )
+}
+
+function SubscriptionSettings({ state, onSubscribe }: { state: AppState; onSubscribe: () => void }) {
+  const household = state.household!
+  const a = access(state)
+  const owner = isBillingOwner(state)
+  const payer = billingOwnerPerson(state)
+  const [opening, setOpening] = useState(false)
+  const status = household.subscription_status
+  const renews = household.current_period_end ? formatDate(household.current_period_end) : null
+  const payerLine = owner ? 'You' : payer ? payer.name : household.billing_owner ? 'A member who is no longer in this calendar' : 'Nobody yet'
+  const askLine = payer ? `Ask ${payer.name} to manage the subscription.` : 'Only the person who pays can manage the subscription.'
+
+  const statusLine =
+    a.kind === 'trial'
+      ? `Free trial, ${a.daysLeft} ${a.daysLeft === 1 ? 'day' : 'days'} left`
+      : a.kind === 'active'
+        ? status === 'trialing'
+          ? 'Subscribed, in the Stripe trial period'
+          : 'Subscribed'
+        : a.kind === 'grace'
+          ? 'Payment failed, update your card'
+          : status === 'past_due'
+            ? 'Payment failed, update your card. Read only.'
+            : status
+              ? 'Subscription ended. Read only.'
+              : 'Free trial ended. Read only.'
+
+  async function manage() {
+    setOpening(true)
+    const ok = await openBillingPortal()
+    if (!ok) setOpening(false)
+  }
+
+  const hasSubscription = !!household.stripe_subscription_id
+  return (
+    <section className="card" aria-labelledby="sub-settings-h">
+      <h2 id="sub-settings-h">Subscription</h2>
+      <dl className="sub-status">
+        <dt>Status</dt>
+        <dd>{statusLine}</dd>
+        {a.kind === 'trial' && (
+          <>
+            <dt>Trial ends</dt>
+            <dd>{formatDate(household.trial_ends_at)}</dd>
+          </>
+        )}
+        {renews && (a.kind === 'active' || a.kind === 'grace') && (
+          <>
+            <dt>{a.kind === 'grace' ? 'Was due' : 'Renews'}</dt>
+            <dd>{renews}</dd>
+          </>
+        )}
+        {hasSubscription && (
+          <>
+            <dt>Paid by</dt>
+            <dd>{payerLine}</dd>
+          </>
+        )}
+      </dl>
+      {(a.kind === 'grace' || (a.kind === 'locked' && status === 'past_due')) && (
+        <p className="hint locked-hint">
+          {owner ? 'Your last payment did not go through. Update your card to keep the calendar open.' : askLine}
+        </p>
+      )}
+      <p className="hint">One subscription covers everyone in your household.</p>
+      {hasSubscription ? (
+        owner ? (
+          <button type="button" className="btn btn-block" onClick={() => void manage()} disabled={opening}>
+            {opening ? 'Opening...' : 'Manage subscription'}
+          </button>
+        ) : (
+          <p className="hint">{askLine}</p>
+        )
+      ) : (
+        <button type="button" className="btn btn-primary btn-block" onClick={onSubscribe}>
+          Subscribe
+        </button>
+      )}
+    </section>
+  )
+}
+
+function formatDate(iso: string): string {
+  return new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })
 }
 
 function GratitudeSettings({ state }: { state: AppState }) {
@@ -304,7 +402,7 @@ function formatReminder(hhmm: string): string {
   return m === 0 ? `${h12}${mer}` : `${h12}:${String(m).padStart(2, '0')}${mer}`
 }
 
-function ColorPicker({ person }: { person: Person }) {
+function ColorPicker({ person, locked }: { person: Person; locked: boolean }) {
   const [open, setOpen] = useState(false)
   return (
     <span style={{ position: 'relative', display: 'inline-flex' }}>
@@ -314,6 +412,8 @@ function ColorPicker({ person }: { person: Person }) {
         style={{ minHeight: 28, padding: 4, borderRadius: 999 }}
         aria-label={`Change colour for ${person.name}`}
         aria-expanded={open}
+        disabled={locked}
+        title={locked ? LOCKED_MESSAGE : undefined}
         onClick={() => setOpen((o) => !o)}
       >
         <span className="dot" style={{ '--person': person.color, width: 16, height: 16 } as React.CSSProperties} aria-hidden="true" />

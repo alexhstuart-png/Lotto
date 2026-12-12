@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AuthScreen } from './components/AuthScreen'
+import { BillingBanner } from './components/BillingBanner'
+import { SubscribeScreen } from './components/SubscribeScreen'
 import { DaySheet } from './components/DaySheet'
 import { GratitudeScreen } from './components/GratitudeScreen'
 import { GratitudeSheet } from './components/GratitudeSheet'
@@ -11,7 +13,7 @@ import { Onboarding } from './components/Onboarding'
 import { Settings } from './components/Settings'
 import { Toasts } from './components/Toasts'
 import { YearView } from './components/YearView'
-import { checkDueSummary, effectiveSettings, ensureYearLoaded, markSummarySeen, myEntryOn, myGratitudeDates, startStore, useAppState, type DueSummaryWithEntries } from './state/store'
+import { checkDueSummary, effectiveSettings, ensureYearLoaded, markSummarySeen, myEntryOn, myGratitudeDates, refreshHousehold, startStore, useAppState, waitForSubscription, type DueSummaryWithEntries } from './state/store'
 import { showToast } from './state/toast'
 
 type View = 'month' | 'year' | 'settings' | 'gratitude'
@@ -31,6 +33,17 @@ export default function App() {
   })
   const [summary, setSummary] = useState<DueSummaryWithEntries | null>(null)
   const summaryChecked = useRef(false)
+  const [subscribing, setSubscribing] = useState(false)
+  // Back from Stripe: /?billing=success|cancel|portal. Read once, then clean the URL.
+  const [billingReturn] = useState<string | null>(() => {
+    const params = new URLSearchParams(window.location.search)
+    const b = params.get('billing')
+    if (!b) return null
+    window.history.replaceState(null, '', '/')
+    return b
+  })
+  const [confirming, setConfirming] = useState(billingReturn === 'success')
+  const billingHandled = useRef(false)
   // Ticks once a minute so the backup card appears when the reminder time passes while the app is open.
   const [now, setNow] = useState(() => new Date())
 
@@ -66,6 +79,24 @@ export default function App() {
   useEffect(() => {
     if (state.household) ensureYearLoaded(year)
   }, [year, state.household, state.loadedYear])
+
+  // After Checkout the webhook can lag a few seconds: poll the household up to 20s.
+  useEffect(() => {
+    if (!state.household || !billingReturn || billingHandled.current) return
+    billingHandled.current = true
+    if (billingReturn === 'success') {
+      waitForSubscription(20_000)
+        .then((ok) => {
+          setConfirming(false)
+          showToast(ok ? 'You are subscribed. Thanks for supporting SwingCal.' : 'Payment received. Your subscription will show here in a moment.', ok ? 'info' : 'error', 6000)
+        })
+        .catch(() => setConfirming(false))
+    } else if (billingReturn === 'cancel') {
+      showToast('Checkout cancelled. Nothing was charged.', 'info', 4000)
+    } else if (billingReturn === 'portal') {
+      void refreshHousehold()
+    }
+  }, [state.household, billingReturn])
 
   function move(y: number, m: number) {
     setYear(y)
@@ -136,6 +167,7 @@ export default function App() {
         </button>
       </header>
       <main className="main">
+        {(view === 'month' || view === 'settings') && <BillingBanner state={state} confirming={confirming} onSubscribe={() => setSubscribing(true)} />}
         {view === 'month' && (
           <MonthView
             state={state}
@@ -160,7 +192,7 @@ export default function App() {
             }}
           />
         )}
-        {view === 'settings' && <Settings state={state} />}
+        {view === 'settings' && <Settings state={state} onSubscribe={() => setSubscribing(true)} />}
       </main>
       <nav className="tabbar" aria-label="Main">
         <button type="button" aria-current={view === 'month' ? 'page' : undefined} onClick={() => setView('month')}>
@@ -177,6 +209,7 @@ export default function App() {
         </button>
       </nav>
       {openDay && <DaySheet state={state} iso={openDay} onClose={closeDay} />}
+      {subscribing && <SubscribeScreen state={state} onClose={() => setSubscribing(false)} />}
       {writeDate && <GratitudeSheet date={writeDate} existing={myEntryOn(state, writeDate)} onClose={() => setWriteDate(null)} />}
       {summary && (
         <SummaryScreen

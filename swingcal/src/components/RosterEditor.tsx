@@ -2,7 +2,8 @@ import { useMemo, useState, type FormEvent } from 'react'
 import { addDays, eachDay, isISODate, todayISO } from '../lib/dates'
 import { ROSTER_MODE_LABEL, ROSTER_MODES, rosterShift, splitDefault, type Roster, type RosterMode } from '../lib/roster'
 import type { Person } from '../lib/types'
-import { updatePerson } from '../state/store'
+import { LOCKED_MESSAGE } from '../lib/billing'
+import { canWrite, getState, updatePerson } from '../state/store'
 import { Sheet } from './Sheet'
 import { ShiftTag } from './ShiftTag'
 
@@ -20,6 +21,7 @@ export function RosterEditor({ person, onClose }: Props) {
   const [split, setSplit] = useState(String(r?.split ?? splitDefault(r?.on ?? 8)))
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const locked = !canWrite(getState())
 
   const draft = useMemo((): Roster | null => {
     const onN = Number(on)
@@ -107,11 +109,11 @@ export function RosterEditor({ person, onClose }: Props) {
         )}
         <div className="row" style={{ marginTop: 14 }}>
           {person.roster && (
-            <button type="button" className="btn btn-danger" onClick={() => void clear()} disabled={busy}>
+            <button type="button" className="btn btn-danger" onClick={() => void clear()} disabled={busy || locked} title={locked ? LOCKED_MESSAGE : undefined}>
               Remove roster
             </button>
           )}
-          <button type="submit" className="btn btn-primary grow" disabled={busy || !draft}>
+          <button type="submit" className="btn btn-primary grow" disabled={busy || !draft || locked} title={locked ? LOCKED_MESSAGE : undefined}>
             Save roster
           </button>
         </div>

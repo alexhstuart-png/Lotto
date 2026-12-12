@@ -3,7 +3,8 @@ import { formatTime, longDate, monthGrid, monthLabel, shortDate, todayISO, WEEKD
 import { effectiveShift, type Shift } from '../lib/roster'
 import { visibleEvent, type VisibleEvent } from '../lib/visibility'
 import type { CalEvent, Person } from '../lib/types'
-import { householdCopy, saveMonthNote, showWhosHome, type AppState } from '../state/store'
+import { LOCKED_MESSAGE } from '../lib/billing'
+import { canWrite, householdCopy, saveMonthNote, showWhosHome, type AppState } from '../state/store'
 import { WhosHome } from './WhosHome'
 import { CountdownStrip } from './CountdownStrip'
 import { GratitudeCard } from './GratitudeCard'
@@ -74,7 +75,7 @@ export function MonthView({ state, year, month0, onMove, onOpenDay, gratitudeDat
 
   return (
     <div>
-      {promptDate && <GratitudeCard date={promptDate} onWrite={() => onWriteGratitude(promptDate)} />}
+      {promptDate && canWrite(state) && <GratitudeCard date={promptDate} onWrite={() => onWriteGratitude(promptDate)} />}
       <CountdownStrip state={state} onOpenDay={onOpenDay} />
       {showWhosHome(state) && <WhosHome state={state} onOpenDay={onOpenDay} />}
       <div className="month-head">
@@ -190,12 +191,12 @@ export function MonthView({ state, year, month0, onMove, onOpenDay, gratitudeDat
         )}
       </section>
 
-      <MonthNotes ym={ym} remote={state.monthNotes[ym] ?? ''} label={monthLabel(year, month0)} />
+      <MonthNotes ym={ym} remote={state.monthNotes[ym] ?? ''} label={monthLabel(year, month0)} locked={!canWrite(state)} />
     </div>
   )
 }
 
-function MonthNotes({ ym, remote, label }: { ym: string; remote: string; label: string }) {
+function MonthNotes({ ym, remote, label, locked }: { ym: string; remote: string; label: string; locked: boolean }) {
   const save = useCallback((v: string) => saveMonthNote(ym, v), [ym])
   const { text, onChange, flush, status } = useAutosaveText(remote, save)
   return (
@@ -204,9 +205,12 @@ function MonthNotes({ ym, remote, label }: { ym: string; remote: string; label: 
       <textarea
         className="textarea"
         aria-label={`Notes for ${label}`}
-        placeholder="Anything to remember this month: school holidays, bills, who is picking up the kids..."
+        placeholder={locked ? LOCKED_MESSAGE : 'Anything to remember this month: school holidays, bills, who is picking up the kids...'}
         maxLength={8000}
         value={text}
+        readOnly={locked}
+        aria-readonly={locked || undefined}
+        title={locked ? LOCKED_MESSAGE : undefined}
         onChange={(e) => onChange(e.target.value)}
         onBlur={() => void flush()}
       />

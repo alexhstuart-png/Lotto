@@ -1,3 +1,4 @@
+import type { SubscriptionStatus } from './billing'
 import type { HouseholdType } from './copy'
 import type { Roster, Shift } from './roster'
 import type { Visibility } from './visibility'
@@ -8,6 +9,13 @@ export interface Household {
   type: HouseholdType
   invite_code: string
   created_at: string
+  /** billing columns, written only by the Stripe webhook */
+  trial_ends_at: string
+  stripe_customer_id: string | null
+  stripe_subscription_id: string | null
+  subscription_status: SubscriptionStatus | null
+  current_period_end: string | null
+  billing_owner: string | null
 }
 
 export interface Person {

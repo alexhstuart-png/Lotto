@@ -3,3 +3,7 @@
 [functions.send-gratitude-reminders]
 # The function checks its own bearer token (CRON_SECRET) instead of a user JWT.
 verify_jwt = false
+
+[functions.stripe-webhook]
+# Stripe calls this with its own signature, not a Supabase JWT.
+verify_jwt = false

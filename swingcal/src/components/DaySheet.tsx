@@ -4,7 +4,8 @@ import type { Copy } from '../lib/copy'
 import { effectiveShift, rosterShift, SHIFT_LABEL, type Shift } from '../lib/roster'
 import { isVisibility, lastVisibility, rememberVisibility, visibleEvent, VISIBILITY_LABEL, type VisibleEvent, type Visibility } from '../lib/visibility'
 import type { CalEvent, EventInput, Person } from '../lib/types'
-import { addEvent, editEvent, eventsOn, householdCopy, myEntryOn, removeEvent, saveDayNote, setShiftOverride, sharedEntriesOn, type AppState } from '../state/store'
+import { LOCKED_MESSAGE } from '../lib/billing'
+import { addEvent, canWrite, editEvent, eventsOn, householdCopy, myEntryOn, removeEvent, saveDayNote, setShiftOverride, sharedEntriesOn, type AppState } from '../state/store'
 import { GratitudeSheet } from './GratitudeSheet'
 import { Sheet } from './Sheet'
 import { ShiftTag } from './ShiftTag'
@@ -32,16 +33,23 @@ export function DaySheet({ state, iso, onClose }: Props) {
   const mine = myEntryOn(state, iso)
   const shared = sharedEntriesOn(state, iso)
   const peopleByUser = useMemo(() => new Map(state.people.filter((p) => p.user_id).map((p) => [p.user_id as string, p])), [state.people])
+  // Read only household: every write control is disabled and says why.
+  const locked = !canWrite(state)
 
   return (
     <Sheet title={longDate(iso)} onClose={onClose}>
+      {locked && (
+        <p className="hint locked-hint" role="status">
+          Read only. {LOCKED_MESSAGE}.
+        </p>
+      )}
       <section aria-labelledby="shifts-h">
         <h3 id="shifts-h" className="label">
           Shifts
         </h3>
         {state.people.length === 0 && <p className="hint">{copy.noPeople}</p>}
         {state.people.map((p) => (
-          <PersonShiftRow key={p.id} person={p} iso={iso} overrides={overrides} />
+          <PersonShiftRow key={p.id} person={p} iso={iso} overrides={overrides} locked={locked} />
         ))}
       </section>
 
@@ -83,8 +91,8 @@ export function DaySheet({ state, iso, onClose }: Props) {
               </div>
               {e.editable && (
               <div className="actions">
-                <CountdownToggle event={e} onChange={(on) => void editEvent(e.id, { countdown: on })} />
-                <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEditing(e.id)} aria-label={`Edit ${e.title}`}>
+                <CountdownToggle event={e} onChange={(on) => void editEvent(e.id, { countdown: on })} locked={locked} />
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEditing(e.id)} aria-label={`Edit ${e.title}`} disabled={locked} title={locked ? LOCKED_MESSAGE : undefined}>
                   Edit
                 </button>
                 <button
@@ -93,6 +101,8 @@ export function DaySheet({ state, iso, onClose }: Props) {
                   style={{ color: 'var(--danger)' }}
                   onClick={() => void removeEvent(e.id)}
                   aria-label={`Delete ${e.title}`}
+                  disabled={locked}
+                  title={locked ? LOCKED_MESSAGE : undefined}
                 >
                   Delete
                 </button>
@@ -101,10 +111,10 @@ export function DaySheet({ state, iso, onClose }: Props) {
             </div>
           ),
         )}
-        <QuickAdd iso={iso} people={state.people} copy={copy} />
+        <QuickAdd iso={iso} people={state.people} copy={copy} locked={locked} />
       </section>
 
-      <DayNote iso={iso} remote={state.dayNotes[iso] ?? ''} />
+      <DayNote iso={iso} remote={state.dayNotes[iso] ?? ''} locked={locked} />
 
       <section className="section" aria-labelledby="grat-h">
         <h3 id="grat-h" className="label">
@@ -117,13 +127,13 @@ export function DaySheet({ state, iso, onClose }: Props) {
               <li>{mine.item1}</li>
               <li>{mine.item2}</li>
             </ol>
-            <button type="button" className="link" onClick={() => setWriting(true)}>
+            <button type="button" className="link" onClick={() => setWriting(true)} disabled={locked} title={locked ? LOCKED_MESSAGE : undefined}>
               Edit
             </button>
           </div>
         ) : (
           <div className="gday">
-            <button type="button" className="btn btn-sm" onClick={() => setWriting(true)}>
+            <button type="button" className="btn btn-sm" onClick={() => setWriting(true)} disabled={locked} title={locked ? LOCKED_MESSAGE : undefined}>
               Write two things for this day
             </button>
           </div>
@@ -146,7 +156,7 @@ export function DaySheet({ state, iso, onClose }: Props) {
   )
 }
 
-function PersonShiftRow({ person, iso, overrides }: { person: Person; iso: string; overrides: Map<string, Shift> }) {
+function PersonShiftRow({ person, iso, overrides, locked }: { person: Person; iso: string; overrides: Map<string, Shift>; locked: boolean }) {
   const current = effectiveShift(person, iso, overrides)
   const fromRoster = person.roster ? rosterShift(person.roster, iso) : null
   const isOverridden = overrides.has(`${person.id}|${iso}`)
@@ -157,10 +167,11 @@ function PersonShiftRow({ person, iso, overrides }: { person: Person; iso: strin
         {person.name}
         {current && <ShiftTag shift={current} large />}
       </span>
-      <div className="seg" role="group" aria-label={`${person.name}'s shift`}>
+      <div className="seg" role="group" aria-label={`${person.name}'s shift`} title={locked ? LOCKED_MESSAGE : undefined}>
         {person.roster && (
           <button
             type="button"
+            disabled={locked}
             aria-pressed={!isOverridden}
             onClick={() => void setShiftOverride(person.id, iso, null)}
             title={fromRoster ? `Roster says ${SHIFT_LABEL[fromRoster]}` : undefined}
@@ -172,6 +183,7 @@ function PersonShiftRow({ person, iso, overrides }: { person: Person; iso: strin
           <button
             key={s}
             type="button"
+            disabled={locked}
             aria-pressed={isOverridden && current === s}
             onClick={() => void setShiftOverride(person.id, iso, s)}
           >
@@ -179,7 +191,7 @@ function PersonShiftRow({ person, iso, overrides }: { person: Person; iso: strin
           </button>
         ))}
         {!person.roster && isOverridden && (
-          <button type="button" aria-pressed={false} onClick={() => void setShiftOverride(person.id, iso, null)}>
+          <button type="button" aria-pressed={false} disabled={locked} onClick={() => void setShiftOverride(person.id, iso, null)}>
             Clear
           </button>
         )}
@@ -189,7 +201,7 @@ function PersonShiftRow({ person, iso, overrides }: { person: Person; iso: strin
 }
 
 /** "Count down to this": one tap on, one tap off. Past plans cannot be turned on. */
-function CountdownToggle({ event, onChange, value }: { event: Pick<CalEvent, 'date' | 'end_date' | 'countdown'>; onChange: (on: boolean) => void; value?: boolean }) {
+function CountdownToggle({ event, onChange, value, locked = false }: { event: Pick<CalEvent, 'date' | 'end_date' | 'countdown'>; onChange: (on: boolean) => void; value?: boolean; locked?: boolean }) {
   const on = value ?? event.countdown
   const past = (event.end_date ?? event.date) < todayISO()
   return (
@@ -197,8 +209,8 @@ function CountdownToggle({ event, onChange, value }: { event: Pick<CalEvent, 'da
       type="button"
       className="cdtoggle"
       aria-pressed={on}
-      disabled={past && !on}
-      title={past && !on ? 'This plan has passed' : undefined}
+      disabled={locked || (past && !on)}
+      title={locked ? LOCKED_MESSAGE : past && !on ? 'This plan has passed' : undefined}
       onClick={() => onChange(!on)}
     >
       <HourglassIcon />
@@ -229,7 +241,7 @@ function VisibilityPicker({ id, value, onChange, copy }: { id: string; value: Vi
   )
 }
 
-function QuickAdd({ iso, people, copy }: { iso: string; people: Person[]; copy: Copy }) {
+function QuickAdd({ iso, people, copy, locked }: { iso: string; people: Person[]; copy: Copy; locked: boolean }) {
   const [text, setText] = useState('')
   const [who, setWho] = useState<string>('')
   const [visibility, setVisibility] = useState<Visibility>(() => lastVisibility())
@@ -241,7 +253,7 @@ function QuickAdd({ iso, people, copy }: { iso: string; people: Person[]; copy: 
 
   async function submit(e: FormEvent) {
     e.preventDefault()
-    if (!parsed.title.trim() || busy) return
+    if (!parsed.title.trim() || busy || locked) return
     setBusy(true)
     const ok = await addEvent({
       person_id: who || null,
@@ -269,16 +281,19 @@ function QuickAdd({ iso, people, copy }: { iso: string; people: Person[]; copy: 
         <input
           className="input"
           aria-label="New plan"
-          placeholder="Add a plan, e.g. Dinner 6pm"
+          placeholder={locked ? LOCKED_MESSAGE : 'Add a plan, e.g. Dinner 6pm'}
           maxLength={160}
           value={text}
           onChange={(e) => setText(e.target.value)}
-          data-autofocus
+          disabled={locked}
+          title={locked ? LOCKED_MESSAGE : undefined}
+          data-autofocus={locked ? undefined : true}
         />
-        <button type="submit" className="btn btn-primary" disabled={!parsed.title.trim() || busy}>
+        <button type="submit" className="btn btn-primary" disabled={locked || !parsed.title.trim() || busy} title={locked ? LOCKED_MESSAGE : undefined}>
           Add
         </button>
       </div>
+      {!locked && (
       <div className="row row-wrap" style={{ marginTop: 8 }}>
         <label className="visually-hidden" htmlFor={`who-${iso}`}>
           Who is this for
@@ -300,7 +315,8 @@ function QuickAdd({ iso, people, copy }: { iso: string; people: Person[]; copy: 
           </button>
         )}
       </div>
-      {showNote && (
+      )}
+      {showNote && !locked && (
         <div className="field" style={{ marginTop: 8, marginBottom: 0 }}>
           <label htmlFor={`qnote-${iso}`}>Note</label>
           <textarea id={`qnote-${iso}`} className="textarea" style={{ minHeight: 64 }} maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} />
@@ -418,7 +434,7 @@ function PlanForm({
   )
 }
 
-function DayNote({ iso, remote }: { iso: string; remote: string }) {
+function DayNote({ iso, remote, locked }: { iso: string; remote: string; locked: boolean }) {
   const save = useCallback((v: string) => saveDayNote(iso, v), [iso])
   const { text, onChange, flush, status } = useAutosaveText(remote, save)
   return (
@@ -429,9 +445,12 @@ function DayNote({ iso, remote }: { iso: string; remote: string }) {
       <textarea
         className="textarea"
         aria-label="Day note"
-        placeholder="Anything to remember about this day"
+        placeholder={locked ? LOCKED_MESSAGE : 'Anything to remember about this day'}
         maxLength={4000}
         value={text}
+        readOnly={locked}
+        aria-readonly={locked || undefined}
+        title={locked ? LOCKED_MESSAGE : undefined}
         onChange={(e) => onChange(e.target.value)}
         onBlur={() => void flush()}
       />

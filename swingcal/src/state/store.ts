@@ -6,6 +6,7 @@
 import type { RealtimeChannel, Session, User } from '@supabase/supabase-js'
 import { useSyncExternalStore } from 'react'
 import * as api from '../lib/api'
+import { accessState, isLockedError, LOCKED_MESSAGE, type AccessState } from '../lib/billing'
 import { copyFor, whosHomeDefault, type Copy, type HouseholdType } from '../lib/copy'
 import { loadRangeForYear, todayISO, ymOf } from '../lib/dates'
 import { deviceTimeZone, localNow, whichSummaryIsDue, type DueSummary, type GratitudeEntry } from '../lib/gratitude'
@@ -184,7 +185,9 @@ export async function loadHousehold(): Promise<void> {
 }
 
 function errorText(e: unknown): string {
-  return e instanceof Error ? e.message : 'Something went wrong'
+  const text = e instanceof Error ? e.message : 'Something went wrong'
+  // The database refuses writes for a lapsed household; say why in plain words.
+  return isLockedError(text) ? LOCKED_MESSAGE : text
 }
 
 function scheduleRefetch(delay: number) {
@@ -262,7 +265,13 @@ export function ensureYearLoaded(year: number): void {
 // Optimistic writes
 // ---------------------------------------------------------------------------
 
-async function mutate(apply: (s: AppState) => Partial<AppState>, write: () => Promise<void>): Promise<boolean> {
+async function mutate(apply: (s: AppState) => Partial<AppState>, write: () => Promise<void>, opts: { perUser?: boolean } = {}): Promise<boolean> {
+  // Household content is read only once the subscription lapses; the database
+  // would refuse anyway, so do not even try. Per user settings stay writable.
+  if (!opts.perUser && !canWrite(state)) {
+    showToast(LOCKED_MESSAGE)
+    return false
+  }
   set(apply)
   try {
     await write()
@@ -415,6 +424,79 @@ export function setHouseholdType(type: HouseholdType): Promise<boolean> {
 }
 
 /** Audience wording for the current household (family wording before one exists). */
+// ---------------------------------------------------------------------------
+// Billing
+
+/** Trial, active, grace or locked for the loaded household. Locked when none is loaded. */
+export function access(s: AppState, now: Date = new Date()): AccessState {
+  if (!s.household) return { kind: 'locked', daysLeft: 0, canWrite: false }
+  return accessState(s.household, now)
+}
+
+export function canWrite(s: AppState): boolean {
+  return access(s).canWrite
+}
+
+/** The person row of whoever pays, if they are a signed in member. */
+export function billingOwnerPerson(s: AppState): Person | null {
+  const owner = s.household?.billing_owner
+  return owner ? s.people.find((p) => p.user_id === owner) ?? null : null
+}
+
+export function isBillingOwner(s: AppState): boolean {
+  return !!s.user && !!s.household?.billing_owner && s.household.billing_owner === s.user.id
+}
+
+/** Sends the browser to Stripe Checkout. Resolves false (after a toast) if that failed. */
+export async function startCheckout(plan: api.BillingPlan): Promise<boolean> {
+  try {
+    const { url } = await api.createCheckoutSession(plan)
+    window.location.assign(url)
+    return true
+  } catch (e) {
+    showToast(errorText(e))
+    return false
+  }
+}
+
+/** Sends the billing owner to the Stripe customer portal. */
+export async function openBillingPortal(): Promise<boolean> {
+  try {
+    const { url } = await api.createPortalSession()
+    window.location.assign(url)
+    return true
+  } catch (e) {
+    showToast(errorText(e))
+    return false
+  }
+}
+
+/** Re-reads the household only (cheap), so the banner updates after Checkout or the portal. */
+export async function refreshHousehold(): Promise<Household | null> {
+  const fresh = await api.fetchHousehold()
+  if (fresh) set({ household: fresh })
+  return fresh
+}
+
+/**
+ * After returning from Checkout the webhook may still be in flight. Poll the
+ * household every 2 seconds for up to maxMs until it reports an active
+ * subscription. Resolves true when it does.
+ */
+export async function waitForSubscription(maxMs = 20_000): Promise<boolean> {
+  const started = Date.now()
+  for (;;) {
+    try {
+      const fresh = await refreshHousehold()
+      if (fresh && accessState(fresh).kind === 'active') return true
+    } catch {
+      /* try again until the deadline */
+    }
+    if (Date.now() - started >= maxMs) return false
+    await new Promise((r) => window.setTimeout(r, 2000))
+  }
+}
+
 export function householdCopy(s: AppState): Copy {
   return copyFor(s.household?.type)
 }
@@ -507,6 +589,7 @@ export function updateSettings(patch: UserSettingsPatch): Promise<boolean> {
   return mutate(
     (s) => ({ settings: { ...effectiveSettings(s), ...patch } }),
     () => api.upsertMySettings(user.id, { ...base, ...patch }),
+    { perUser: true },
   )
 }
 

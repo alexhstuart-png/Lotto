@@ -334,6 +334,25 @@ export async function setOverride(
 
 export type SyncHandler = (from: string) => void
 
+/** Paint mode batches: one upsert for the sets and one delete per person for the clears. */
+export async function upsertOverrides(householdId: string, rows: { personId: string; date: string; shift: Shift }[]): Promise<void> {
+  if (rows.length === 0) return
+  checkVoid(
+    await supabase
+      .from('cal_shift_overrides')
+      .upsert(rows.map((r) => ({ person_id: r.personId, household_id: householdId, date: r.date, shift: r.shift })), { onConflict: 'person_id,date' }),
+    'Could not save those shifts',
+  )
+}
+
+export async function deleteOverrides(personId: string, dates: string[]): Promise<void> {
+  if (dates.length === 0) return
+  checkVoid(
+    await supabase.from('cal_shift_overrides').delete().eq('person_id', personId).in('date', dates),
+    'Could not clear those shifts',
+  )
+}
+
 export function openSyncChannel(householdId: string, clientId: string, onChange: SyncHandler): RealtimeChannel {
   const channel = supabase.channel(`cal-${householdId}`, {
     config: { broadcast: { self: false } },

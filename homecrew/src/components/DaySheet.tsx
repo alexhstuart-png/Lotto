@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState, type FormEvent } from 'react'
 import { formatTime, longDate, parseTimeFromText, shortDate, todayISO } from '../lib/dates'
 import type { Copy } from '../lib/copy'
-import { effectiveShift, rosterShift, SHIFT_LABEL, type Shift } from '../lib/roster'
+import { effectiveShift, isManualRoster, rosterShift, SHIFT_LABEL, type Shift } from '../lib/roster'
 import { isVisibility, lastVisibility, rememberVisibility, visibleEvent, VISIBILITY_LABEL, type VisibleEvent, type Visibility } from '../lib/visibility'
 import type { CalEvent, EventInput, Person } from '../lib/types'
 import { LOCKED_MESSAGE } from '../lib/billing'
@@ -160,6 +160,29 @@ function PersonShiftRow({ person, iso, overrides, locked }: { person: Person; is
   const current = effectiveShift(person, iso, overrides)
   const fromRoster = person.roster ? rosterShift(person.roster, iso) : null
   const isOverridden = overrides.has(`${person.id}|${iso}`)
+  const manual = isManualRoster(person.roster)
+  if (manual) {
+    // No pattern: the stored row is simply the shift. Off means no shift at all.
+    return (
+      <div className="person-shift">
+        <span className="name">
+          <span className="dot" style={{ '--person': person.color } as React.CSSProperties} aria-hidden="true" />
+          {person.name}
+          {current && <ShiftTag shift={current} large />}
+        </span>
+        <div className="seg" role="group" aria-label={`${person.name}'s shift`} title={locked ? LOCKED_MESSAGE : undefined}>
+          {(['D', 'N', 'L'] as Shift[]).map((s) => (
+            <button key={s} type="button" disabled={locked} aria-pressed={current === s} onClick={() => void setShiftOverride(person.id, iso, current === s ? null : s)}>
+              {SHIFT_LABEL[s]}
+            </button>
+          ))}
+          <button type="button" disabled={locked} aria-pressed={current === null || current === 'O'} onClick={() => void setShiftOverride(person.id, iso, null)}>
+            Off
+          </button>
+        </div>
+      </div>
+    )
+  }
   return (
     <div className="person-shift">
       <span className="name">

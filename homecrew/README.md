@@ -299,6 +299,38 @@ The **who's home** strip above the month grid shows the next 14 days for
 every rostered person. It is on by default for housemates and off for couples
 and families; each user can toggle it in Settings (`cal_user_settings.show_whos_home`).
 
+## Manual shifts (no fixed pattern)
+
+Contractors and casuals pick "No fixed pattern, I'll pick my days" in the
+roster editor. That stores `{"mode":"manual"}` in `cal_people.roster` (no
+migration, no new table). A manual person counts as rostered everywhere:
+month tags, day sheet, year view, who's home, shifts to go and the automatic
+days off countdown. Their shifts are the rows in `cal_shift_overrides`, which
+the app calls "shifts" for them; the pattern never contributes.
+
+**Fill in shifts** above the month grid opens paint mode (choose whose shifts
+first when more than one person has a roster). A bar pinned above the tabs
+holds the brush (Day, Night, Leave, Off, Clear), a running count, Undo,
+Repeat last week, Clear this month and Done. Tap a day to apply the brush;
+tap again with the same brush to clear it. Press and drag to paint a run with
+mouse or touch (the grid turns off touch scrolling while painting, the rest of
+the page still scrolls). Each day cell is a button, so Enter or Space paints
+it from the keyboard. Previous and next month keep paint mode open.
+
+For a manual person Off and Clear both remove the row. For a pattern person
+Off stores an Off override and Clear removes the override so the pattern
+shows again (`src/lib/paint.ts`, tested).
+
+Changes show instantly and are written in batches: about 600 ms after the last
+change, one upsert for the sets and one delete per person for the clears, then
+a single broadcast. Batches also go out on Done, on month change and when the
+page is hidden. A failed batch toasts, refetches and leaves paint mode open.
+Undo reverses the last tap or drag until Done.
+
+After someone picks "No fixed pattern" the app jumps to the current month in
+paint mode. A manual person with no shifts in the viewed month gets a
+"No shifts added for this month yet" prompt above the grid.
+
 ## Countdowns
 
 Any plan can be counted down to (`cal_events.countdown`,

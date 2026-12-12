@@ -35,6 +35,14 @@ export default function App() {
   const [summary, setSummary] = useState<DueSummaryWithEntries | null>(null)
   const summaryChecked = useRef(false)
   const [subscribing, setSubscribing] = useState(false)
+  // After "No fixed pattern" is saved in Settings: jump to this month and open paint mode.
+  const [paintRequest, setPaintRequest] = useState<{ personId: string; nonce: number } | null>(null)
+  function startPaintFor(personId: string) {
+    const d = new Date()
+    move(d.getFullYear(), d.getMonth())
+    setView('month')
+    setPaintRequest({ personId, nonce: Date.now() })
+  }
   // Back from Stripe: /?billing=success|cancel|portal. Read once, then clean the URL.
   const [billingReturn] = useState<string | null>(() => {
     const params = new URLSearchParams(window.location.search)
@@ -179,6 +187,7 @@ export default function App() {
             gratitudeDates={gratitudeDates}
             promptDate={promptDate}
             onWriteGratitude={setWriteDate}
+            paintRequest={paintRequest}
           />
         )}
         {view === 'gratitude' && <GratitudeScreen state={state} />}
@@ -193,7 +202,7 @@ export default function App() {
             }}
           />
         )}
-        {view === 'settings' && <Settings state={state} onSubscribe={() => setSubscribing(true)} />}
+        {view === 'settings' && <Settings state={state} onSubscribe={() => setSubscribing(true)} onStartPaint={startPaintFor} />}
       </main>
       <nav className="tabbar" aria-label="Main">
         <button type="button" aria-current={view === 'month' ? 'page' : undefined} onClick={() => setView('month')}>

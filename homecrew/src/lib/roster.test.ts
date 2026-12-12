@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest'
 import { addDays, eachDay } from './dates'
 import {
   effectiveShift,
+  isManualRoster,
   normaliseRoster,
   overrideKey,
   rosterShift,
+  type PatternRoster,
   type Roster,
   type Shift,
 } from './roster'
@@ -92,6 +94,26 @@ describe('effectiveShift', () => {
   })
 })
 
+describe('manual roster', () => {
+  const manual = { id: 'm1', roster: { mode: 'manual' as const } }
+  it('has no pattern shift on any date and never throws', () => {
+    expect(rosterShift({ mode: 'manual' }, '2026-01-05')).toBeNull()
+    expect(rosterShift({ mode: 'manual' }, '1999-12-31')).toBeNull()
+    expect(effectiveShift(manual, '2026-01-05', new Map())).toBeNull()
+  })
+  it('takes every shift from overrides', () => {
+    const overrides = new Map([[overrideKey('m1', '2026-01-05'), 'N' as const]])
+    expect(effectiveShift(manual, '2026-01-05', overrides)).toBe('N')
+    expect(effectiveShift(manual, '2026-01-06', overrides)).toBeNull()
+  })
+  it('round trips through normaliseRoster without a start date', () => {
+    expect(normaliseRoster({ mode: 'manual' })).toEqual({ mode: 'manual' })
+    expect(normaliseRoster({ mode: 'manual', start: 'junk' })).toEqual({ mode: 'manual' })
+    expect(isManualRoster(normaliseRoster({ mode: 'manual' }))).toBe(true)
+    expect(isManualRoster(normaliseRoster({ start: '2026-01-05', on: 8, off: 6, mode: 'days' }))).toBe(false)
+  })
+})
+
 describe('normaliseRoster', () => {
   it('accepts a valid roster and rejects junk', () => {
     expect(normaliseRoster({ start: '2026-01-05', on: 8, off: 6, mode: 'days' })).toEqual({
@@ -104,7 +126,7 @@ describe('normaliseRoster', () => {
   })
 
   it('fills and clamps the split', () => {
-    expect(normaliseRoster({ start: '2026-01-05', on: 7, off: 7, mode: 'split' })?.split).toBe(4)
-    expect(normaliseRoster({ start: '2026-01-05', on: 7, off: 7, mode: 'split', split: 20 })?.split).toBe(7)
+    expect((normaliseRoster({ start: '2026-01-05', on: 7, off: 7, mode: 'split' }) as PatternRoster | null)?.split).toBe(4)
+    expect((normaliseRoster({ start: '2026-01-05', on: 7, off: 7, mode: 'split', split: 20 }) as PatternRoster | null)?.split).toBe(7)
   })
 })

@@ -10,36 +10,60 @@ export const SHIFT_LABEL: Record<Shift, string> = {
   L: 'Leave',
 }
 
-export type RosterMode = 'days' | 'nights' | 'alt' | 'split'
+/** Repeating pattern modes. 'manual' is a roster with no pattern at all. */
+export type PatternMode = 'days' | 'nights' | 'alt' | 'split'
+export type RosterMode = PatternMode | 'manual'
 
-export const ROSTER_MODE_LABEL: Record<RosterMode, string> = {
+export const ROSTER_MODE_LABEL: Record<PatternMode, string> = {
   days: 'Days only',
   nights: 'Nights only',
   alt: 'Alternate day and night swings',
   split: 'Split swing (days then nights)',
 }
 
-export interface Roster {
+export interface PatternRoster {
   /** First day of the first swing, YYYY-MM-DD */
   start: string
   /** Days on per swing */
   on: number
   /** Days off after each swing */
   off: number
-  mode: RosterMode
+  mode: PatternMode
   /** For split mode: how many of the "on" days are day shifts. Defaults to half, rounded up. */
   split?: number
 }
 
-export const ROSTER_MODES: RosterMode[] = ['days', 'nights', 'alt', 'split']
+/**
+ * No fixed pattern (contractors, casuals): the person counts as rostered,
+ * but every shift comes from cal_shift_overrides, which the UI calls
+ * "shifts" for them. Stored as {"mode":"manual"} in cal_people.roster.
+ */
+export interface ManualRoster {
+  mode: 'manual'
+}
+
+export type Roster = PatternRoster | ManualRoster
+
+export const MANUAL_ROSTER: ManualRoster = { mode: 'manual' }
+
+export const ROSTER_MODES: PatternMode[] = ['days', 'nights', 'alt', 'split']
+
+export function isManualRoster(r: Roster | null | undefined): r is ManualRoster {
+  return !!r && r.mode === 'manual'
+}
+
+export function isPatternRoster(r: Roster | null | undefined): r is PatternRoster {
+  return !!r && r.mode !== 'manual'
+}
 
 export function isRoster(x: unknown): x is Roster {
   if (!x || typeof x !== 'object') return false
   const r = x as Record<string, unknown>
+  if (r.mode === 'manual') return true
   if (!isISODate(r.start)) return false
   if (!Number.isInteger(r.on) || (r.on as number) < 1 || (r.on as number) > 365) return false
   if (!Number.isInteger(r.off) || (r.off as number) < 0 || (r.off as number) > 365) return false
-  if (!ROSTER_MODES.includes(r.mode as RosterMode)) return false
+  if (!ROSTER_MODES.includes(r.mode as PatternMode)) return false
   if (r.split !== undefined && (!Number.isInteger(r.split) || (r.split as number) < 0)) return false
   return true
 }
@@ -47,7 +71,8 @@ export function isRoster(x: unknown): x is Roster {
 /** Normalise a roster read from the database; returns null when unusable. */
 export function normaliseRoster(x: unknown): Roster | null {
   if (!isRoster(x)) return null
-  const r: Roster = { start: x.start, on: x.on, off: x.off, mode: x.mode }
+  if (x.mode === 'manual') return { mode: 'manual' }
+  const r: PatternRoster = { start: x.start, on: x.on, off: x.off, mode: x.mode }
   if (x.mode === 'split') r.split = Math.min(x.split ?? splitDefault(x.on), x.on)
   return r
 }
@@ -58,6 +83,7 @@ export function splitDefault(on: number): number {
 
 /**
  * Shift the roster puts a person on for a date, with no overrides applied.
+ * A manual roster has no pattern, so it answers null for every date.
  *
  * The cycle is `on` days of work followed by `off` days off, repeated
  * forwards and backwards from `start` (dates before the start follow the
@@ -67,7 +93,8 @@ export function splitDefault(on: number): number {
  *  - alt:    swings alternate day, night, day, night ... starting with days
  *  - split:  the first `split` days of each swing are days, the rest nights
  */
-export function rosterShift(roster: Roster, iso: string): Shift {
+export function rosterShift(roster: Roster, iso: string): Shift | null {
+  if (roster.mode === 'manual') return null
   const cycle = roster.on + roster.off
   if (cycle <= 0) return 'O'
   const diff = daysBetween(roster.start, iso)
@@ -115,13 +142,14 @@ export function effectiveShift(
   return null
 }
 
-/** Number of days in a full cycle. */
+/** Number of days in a full cycle; 0 for a manual roster. */
 export function cycleLength(roster: Roster): number {
-  return roster.on + roster.off
+  return roster.mode === 'manual' ? 0 : roster.on + roster.off
 }
 
 /** Human summary like "8 on, 6 off, alternate day and night swings". */
 export function describeRoster(roster: Roster): string {
+  if (roster.mode === 'manual') return 'No fixed pattern, picks their own days'
   const base = `${roster.on} on, ${roster.off} off`
   switch (roster.mode) {
     case 'days':

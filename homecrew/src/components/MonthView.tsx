@@ -1,13 +1,16 @@
-import { useCallback, useMemo } from 'react'
-import { formatTime, longDate, monthGrid, monthLabel, shortDate, todayISO, WEEKDAYS_MON, ymFrom } from '../lib/dates'
-import { effectiveShift, type Shift } from '../lib/roster'
+import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import { addDays, formatTime, longDate, monthGrid, monthLabel, shortDate, todayISO, WEEKDAYS_MON, weekdayMon, ymFrom } from '../lib/dates'
+import { applyBrush, copyWeek, type Brush, type RosterKind, type ShiftChange } from '../lib/paint'
+import { effectiveShift, isManualRoster, overrideKey, type Shift } from '../lib/roster'
 import { visibleEvent, type VisibleEvent } from '../lib/visibility'
 import type { CalEvent, Person } from '../lib/types'
 import { LOCKED_MESSAGE } from '../lib/billing'
-import { canWrite, householdCopy, saveMonthNote, showWhosHome, type AppState } from '../state/store'
+import { canWrite, householdCopy, paintApply, paintFinish, paintFlush, paintUndo, saveMonthNote, showWhosHome, viewerPerson, type AppState } from '../state/store'
+import { showToast } from '../state/toast'
 import { WhosHome } from './WhosHome'
 import { CountdownStrip } from './CountdownStrip'
 import { GratitudeCard } from './GratitudeCard'
+import { PaintBar } from './PaintBar'
 import { ShiftTag } from './ShiftTag'
 import { useAutosaveText } from './useAutosave'
 
@@ -22,11 +25,19 @@ interface Props {
   /** when set, show the backup prompt card for this local date */
   promptDate: string | null
   onWriteGratitude: (date: string) => void
+  /** ask to open paint mode for a person (first run after "No fixed pattern"); nonce makes repeats distinct */
+  paintRequest?: { personId: string; nonce: number } | null
 }
 
 const MAX_CHIPS = 2
 
-export function MonthView({ state, year, month0, onMove, onOpenDay, gratitudeDates, promptDate, onWriteGratitude }: Props) {
+interface Drag {
+  startIso: string
+  moved: boolean
+  touched: Set<string>
+}
+
+export function MonthView({ state, year, month0, onMove, onOpenDay, gratitudeDates, promptDate, onWriteGratitude, paintRequest }: Props) {
   const grid = useMemo(() => monthGrid(year, month0), [year, month0])
   const today = todayISO()
   const overrides = useMemo(() => new Map(Object.entries(state.overrides)), [state.overrides])
@@ -58,11 +69,174 @@ export function MonthView({ state, year, month0, onMove, onOpenDay, gratitudeDat
     return map
   }, [grid, visible])
 
-  const prev = () => (month0 === 0 ? onMove(year - 1, 11) : onMove(year, month0 - 1))
-  const next = () => (month0 === 11 ? onMove(year + 1, 0) : onMove(year, month0 + 1))
+  // ---- Paint mode -------------------------------------------------------
+  const rostered = useMemo(() => state.people.filter((p) => p.roster), [state.people])
+  const me = viewerPerson(state)
+  const [paintFor, setPaintFor] = useState<string | null>(null)
+  const [choosing, setChoosing] = useState(false)
+  const [brush, setBrush] = useState<Brush>('D')
+  const [repeatCursor, setRepeatCursor] = useState<string | null>(null)
+  const paintPerson = paintFor ? rostered.find((p) => p.id === paintFor) ?? null : null
+  const painting = paintPerson !== null
+  const paintKind: RosterKind = isManualRoster(paintPerson?.roster) ? 'manual' : 'pattern'
+  const locked = !canWrite(state)
+  const dragRef = useRef<Drag | null>(null)
+  const suppressClick = useRef(false)
+  const gridRef = useRef<HTMLDivElement>(null)
+
+  const firstIso = grid[0][0].iso
+  const lastIso = grid[grid.length - 1][6].iso
+  const monthStart = `${ym}-01`
+  const monthEnd = `${ym}-31`
+
+  function startPaint(personId: string) {
+    setChoosing(false)
+    setPaintFor(personId)
+    setRepeatCursor(null)
+  }
+  function requestPaint() {
+    if (rostered.length === 0) return
+    if (rostered.length === 1) startPaint(rostered[0].id)
+    else setChoosing(true)
+  }
+  async function finishPaint() {
+    await paintFinish()
+    setPaintFor(null)
+    setChoosing(false)
+  }
+
+  // First run: straight into paint mode for the person who just chose "No fixed pattern".
+  // State is adjusted during render (not in an effect) so there is no extra pass.
+  const [seenNonce, setSeenNonce] = useState<number | null>(null)
+  if (paintRequest && paintRequest.nonce !== seenNonce) {
+    setSeenNonce(paintRequest.nonce)
+    setPaintFor(paintRequest.personId)
+    setChoosing(false)
+    setRepeatCursor(null)
+  }
+
+  // Pending paint writes go out when the page is hidden or the view unmounts.
+  useEffect(() => {
+    if (!painting) return
+    const onHide = () => {
+      if (document.visibilityState === 'hidden') void paintFlush()
+    }
+    document.addEventListener('visibilitychange', onHide)
+    return () => {
+      document.removeEventListener('visibilitychange', onHide)
+      void paintFlush()
+    }
+  }, [painting])
+
+  const storedShift = (personId: string, iso: string): Shift | null => state.overrides[overrideKey(personId, iso)] ?? null
+
+  /** A tap: toggle semantics, one undo step. */
+  function paintTap(iso: string) {
+    if (!paintPerson) return
+    paintApply([{ personId: paintPerson.id, date: iso, shift: applyBrush(storedShift(paintPerson.id, iso), brush, paintKind) }])
+  }
+  /** Part of a drag: set semantics, merged into the drag's undo step. */
+  function paintDrag(iso: string, first: boolean) {
+    if (!paintPerson) return
+    paintApply([{ personId: paintPerson.id, date: iso, shift: applyBrush(null, brush, paintKind) }], { merge: !first })
+  }
+
+  const isoAt = (x: number, y: number): string | null => {
+    const el = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-iso]')
+    return el?.dataset.iso ?? null
+  }
+  function onPointerDown(e: ReactPointerEvent<HTMLDivElement>) {
+    if (!painting || e.button !== 0) return
+    const iso = (e.target as HTMLElement).closest<HTMLElement>('[data-iso]')?.dataset.iso
+    if (!iso) return
+    dragRef.current = { startIso: iso, moved: false, touched: new Set([iso]) }
+  }
+  function onPointerMove(e: ReactPointerEvent<HTMLDivElement>) {
+    const d = dragRef.current
+    if (!d || !painting) return
+    const iso = isoAt(e.clientX, e.clientY)
+    if (!iso || d.touched.has(iso)) return
+    if (!d.moved) {
+      d.moved = true
+      // Capture only once a drag is real, so a plain tap still fires the cell's click.
+      gridRef.current?.setPointerCapture(e.pointerId)
+      paintDrag(d.startIso, true)
+    }
+    d.touched.add(iso)
+    paintDrag(iso, false)
+  }
+  function onPointerUp(e: ReactPointerEvent<HTMLDivElement>) {
+    const d = dragRef.current
+    dragRef.current = null
+    if (!d) return
+    if (d.moved) {
+      if (gridRef.current?.hasPointerCapture(e.pointerId)) gridRef.current.releasePointerCapture(e.pointerId)
+      suppressClick.current = true
+      window.setTimeout(() => {
+        suppressClick.current = false
+      }, 300)
+    }
+  }
+  function onCellClick(iso: string) {
+    if (!painting) {
+      onOpenDay(iso)
+      return
+    }
+    if (suppressClick.current) return
+    paintTap(iso)
+  }
+
+  /** Target week for "Repeat last week": this week when today is on screen, else the first row; then it walks down the month. */
+  function repeatTargetMonday(): string {
+    if (repeatCursor && repeatCursor >= firstIso && repeatCursor <= lastIso) return repeatCursor
+    const inView = today >= firstIso && today <= lastIso
+    return inView ? addDays(today, -weekdayMon(today)) : firstIso
+  }
+  function repeatLastWeek() {
+    if (!paintPerson) return
+    const toMonday = repeatTargetMonday()
+    const fromMonday = addDays(toMonday, -7)
+    const ok = window.confirm(`Copy ${paintPerson.name}'s shifts from ${shortDate(fromMonday)} to ${shortDate(addDays(fromMonday, 6))} onto ${shortDate(toMonday)} to ${shortDate(addDays(toMonday, 6))}?`)
+    if (!ok) return
+    const n = paintApply(copyWeek(state.overrides, paintPerson.id, fromMonday, toMonday))
+    if (n === 0) showToast('That week already matches', 'info', 2500)
+    const nextMonday = addDays(toMonday, 7)
+    setRepeatCursor(nextMonday <= lastIso ? nextMonday : firstIso)
+  }
+  function clearMonth() {
+    if (!paintPerson) return
+    const changes: ShiftChange[] = Object.keys(state.overrides)
+      .filter((k) => k.startsWith(`${paintPerson.id}|`))
+      .map((k) => k.slice(paintPerson.id.length + 1))
+      .filter((iso) => iso >= monthStart && iso <= monthEnd)
+      .map((date) => ({ personId: paintPerson.id, date, shift: null }))
+    if (changes.length === 0) {
+      showToast(`${paintPerson.name} has no shifts in ${monthLabel(year, month0)}`, 'info', 2500)
+      return
+    }
+    const ok = window.confirm(`Clear all ${changes.length} of ${paintPerson.name}'s shifts in ${monthLabel(year, month0)}?`)
+    if (ok) paintApply(changes)
+  }
+
+  /** Manual people with nothing filled in for this month get a nudge. */
+  const manualWithoutShifts = useMemo(
+    () =>
+      state.people.filter(
+        (p) => isManualRoster(p.roster) && !Object.keys(state.overrides).some((k) => k.startsWith(`${p.id}|`) && k.slice(p.id.length + 1) >= monthStart && k.slice(p.id.length + 1) <= monthEnd),
+      ),
+    [state.people, state.overrides, monthStart, monthEnd],
+  )
+
+  const move = (y: number, m: number) => {
+    // Several months can be filled in one go; pending writes go out between months.
+    if (painting) void paintFlush()
+    onMove(y, m)
+  }
+  const prev = () => (month0 === 0 ? move(year - 1, 11) : move(year, month0 - 1))
+  const next = () => (month0 === 11 ? move(year + 1, 0) : move(year, month0 + 1))
   const goToday = () => {
     const d = new Date()
-    onMove(d.getFullYear(), d.getMonth())
+    move(d.getFullYear(), d.getMonth())
   }
 
   const monthEvents = useMemo(
@@ -90,12 +264,56 @@ export function MonthView({ state, year, month0, onMove, onOpenDay, gratitudeDat
           <Chevron dir="right" />
         </button>
       </div>
+      {!painting && rostered.length > 0 && (
+        <div className="fillrow">
+          {manualWithoutShifts.length > 0 ? (
+            <p className="hint">
+              No shifts added for {manualWithoutShifts.map((p) => p.name).join(' or ')} this month yet
+            </p>
+          ) : (
+            <span />
+          )}
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={requestPaint}
+            disabled={locked}
+            title={locked ? LOCKED_MESSAGE : undefined}
+          >
+            Fill in shifts
+          </button>
+        </div>
+      )}
+      {choosing && !painting && (
+        <div className="paint-choose" role="group" aria-label="Whose shifts">
+          <span className="small muted">Whose shifts?</span>
+          <div className="seg">
+            {rostered.map((p) => (
+              <button key={p.id} type="button" aria-pressed={p.id === (me?.id ?? rostered[0].id)} onClick={() => startPaint(p.id)} autoFocus={p.id === (me?.id ?? rostered[0].id)}>
+                {p.name}
+              </button>
+            ))}
+          </div>
+          <button type="button" className="btn btn-sm btn-ghost" onClick={() => setChoosing(false)}>
+            Cancel
+          </button>
+        </div>
+      )}
       <div className="weekdays" aria-hidden="true">
         {WEEKDAYS_MON.map((d) => (
           <div key={d}>{d}</div>
         ))}
       </div>
-      <div className="grid" role="grid" aria-label={monthLabel(year, month0)}>
+      <div
+        className={`grid${painting ? ' painting' : ''}`}
+        role="grid"
+        aria-label={painting ? `${monthLabel(year, month0)}, filling in ${paintPerson.name}'s shifts` : monthLabel(year, month0)}
+        ref={gridRef}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={onPointerUp}
+      >
         {grid.map((row, ri) => (
           <div key={ri} role="row" style={{ display: 'contents' }}>
             {row.map((cell) => {
@@ -113,8 +331,9 @@ export function MonthView({ state, year, month0, onMove, onOpenDay, gratitudeDat
                   role="gridcell"
                   key={cell.iso}
                   className={`cell${cell.inMonth ? '' : ' out'}${cell.iso === today ? ' today' : ''}${tint ? ` tint-${tint}` : ''}`}
-                  onClick={() => onOpenDay(cell.iso)}
-                  aria-label={`${longDate(cell.iso)}${dayEvents.length ? `, ${dayEvents.length} plan${dayEvents.length === 1 ? '' : 's'}` : ''}${hasNote ? ', has a note' : ''}${hasGratitude ? ', gratitude written' : ''}`}
+                  data-iso={cell.iso}
+                  onClick={() => onCellClick(cell.iso)}
+                  aria-label={`${longDate(cell.iso)}${dayEvents.length ? `, ${dayEvents.length} plan${dayEvents.length === 1 ? '' : 's'}` : ''}${hasNote ? ', has a note' : ''}${hasGratitude ? ', gratitude written' : ''}${painting ? `, ${paintPerson.name}: ${shifts.find((s) => s.person.id === paintPerson.id)?.shift ?? 'no shift'}` : ''}`}
                 >
                   {hasGratitude && (
                     <span className="gmark" aria-hidden="true">
@@ -128,7 +347,7 @@ export function MonthView({ state, year, month0, onMove, onOpenDay, gratitudeDat
                   {shifts.length > 0 && (
                     <div className="tags">
                       {shifts.map(({ person, shift }) => (
-                        <ShiftTag key={person.id} shift={shift} color={person.color} personName={person.name} />
+                        <ShiftTag key={person.id} shift={shift} color={person.color} personName={person.name} dim={painting && person.id !== paintPerson.id} />
                       ))}
                     </div>
                   )}
@@ -192,6 +411,21 @@ export function MonthView({ state, year, month0, onMove, onOpenDay, gratitudeDat
       </section>
 
       <MonthNotes ym={ym} remote={state.monthNotes[ym] ?? ''} label={monthLabel(year, month0)} locked={!canWrite(state)} />
+      {painting && <div className="paint-spacer" aria-hidden="true" />}
+      {painting && (
+        <PaintBar
+          person={paintPerson}
+          people={rostered}
+          onPerson={startPaint}
+          brush={brush}
+          onBrush={setBrush}
+          stats={state.paint}
+          onUndo={paintUndo}
+          onRepeatWeek={repeatLastWeek}
+          onClearMonth={clearMonth}
+          onDone={() => void finishPaint()}
+        />
+      )}
     </div>
   )
 }

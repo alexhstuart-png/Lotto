@@ -10,6 +10,7 @@ import { accessState, isLockedError, LOCKED_MESSAGE, type AccessState } from '..
 import { copyFor, whosHomeDefault, type Copy, type HouseholdType } from '../lib/copy'
 import { loadRangeForYear, todayISO, ymOf } from '../lib/dates'
 import { deviceTimeZone, localNow, whichSummaryIsDue, type DueSummary, type GratitudeEntry } from '../lib/gratitude'
+import type { ShiftChange } from '../lib/paint'
 import { overrideKey, type Roster, type Shift } from '../lib/roster'
 import { supabase } from '../lib/supabase'
 import type { CalEvent, EventInput, Household, Person, UserSettings, UserSettingsPatch } from '../lib/types'
@@ -39,6 +40,14 @@ export interface AppState {
   settingsLoaded: boolean
   /** bumped whenever a refetch completes, for "saved elsewhere" hints */
   version: number
+  /** paint mode running totals and undo depth */
+  paint: PaintStats
+}
+
+export interface PaintStats {
+  added: number
+  cleared: number
+  undoDepth: number
 }
 
 const initial: AppState = {
@@ -56,6 +65,7 @@ const initial: AppState = {
   settings: null,
   settingsLoaded: false,
   version: 0,
+  paint: { added: 0, cleared: 0, undoDepth: 0 },
 }
 
 let state: AppState = initial
@@ -361,6 +371,125 @@ export function setShiftOverride(personId: string, date: string, shift: Shift | 
     },
     () => api.setOverride(household.id, personId, date, shift),
   )
+}
+
+// ---------------------------------------------------------------------------
+// Paint mode: instant local changes, written in batches, undoable until Done.
+
+interface PaintEntry extends ShiftChange {
+  before: Shift | null
+}
+
+const PAINT_FLUSH_MS = 600
+/** pending writes keyed by overrideKey; the last value for a day wins */
+let paintQueue = new Map<string, ShiftChange>()
+let paintTimer: number | null = null
+let paintUndoStack: PaintEntry[][] = []
+
+function applyChangesLocally(changes: ShiftChange[]): PaintEntry[] {
+  const entries: PaintEntry[] = []
+  set((s) => {
+    const overrides = { ...s.overrides }
+    for (const c of changes) {
+      const k = overrideKey(c.personId, c.date)
+      const before = overrides[k] ?? null
+      if (before === c.shift) continue
+      entries.push({ ...c, before })
+      if (c.shift) overrides[k] = c.shift
+      else delete overrides[k]
+      paintQueue.set(k, c)
+    }
+    return { overrides }
+  })
+  return entries
+}
+
+function schedulePaintFlush() {
+  if (paintTimer) window.clearTimeout(paintTimer)
+  paintTimer = window.setTimeout(() => void paintFlush(), PAINT_FLUSH_MS)
+}
+
+function paintStats(delta: { added?: number; cleared?: number }) {
+  set((s) => ({
+    paint: {
+      added: Math.max(0, s.paint.added + (delta.added ?? 0)),
+      cleared: Math.max(0, s.paint.cleared + (delta.cleared ?? 0)),
+      undoDepth: paintUndoStack.length,
+    },
+  }))
+}
+
+/**
+ * Apply paint changes now and queue them for writing. One call is one undo
+ * step; pass merge to extend the previous step (a drag paints many days as
+ * one action). Returns how many days actually changed.
+ */
+export function paintApply(changes: ShiftChange[], opts: { merge?: boolean } = {}): number {
+  if (!canWrite(state)) {
+    showToast(LOCKED_MESSAGE)
+    return 0
+  }
+  const entries = applyChangesLocally(changes)
+  if (entries.length === 0) return 0
+  if (opts.merge && paintUndoStack.length > 0) paintUndoStack[paintUndoStack.length - 1].push(...entries)
+  else paintUndoStack.push(entries)
+  paintStats({
+    added: entries.filter((e) => e.shift !== null).length,
+    cleared: entries.filter((e) => e.shift === null).length,
+  })
+  schedulePaintFlush()
+  return entries.length
+}
+
+/** Reverse the last paint action or drag. */
+export function paintUndo(): void {
+  const last = paintUndoStack.pop()
+  if (!last) return
+  // Restore in reverse order so a day touched twice ends at its original value.
+  const restore = [...last].reverse().map((e) => ({ personId: e.personId, date: e.date, shift: e.before }))
+  applyChangesLocally(restore)
+  paintStats({
+    added: -last.filter((e) => e.shift !== null).length,
+    cleared: -last.filter((e) => e.shift === null).length,
+  })
+  schedulePaintFlush()
+}
+
+/**
+ * Write everything queued: one upsert for the sets, one delete per person
+ * for the clears, then a single broadcast. On failure: toast, refetch, and
+ * leave paint mode to the caller (it stays open).
+ */
+export async function paintFlush(): Promise<boolean> {
+  if (paintTimer) {
+    window.clearTimeout(paintTimer)
+    paintTimer = null
+  }
+  const household = state.household
+  if (paintQueue.size === 0 || !household) return true
+  const batch = [...paintQueue.values()]
+  paintQueue = new Map()
+  try {
+    const sets = batch.filter((c): c is ShiftChange & { shift: Shift } => c.shift !== null)
+    const clears = new Map<string, string[]>()
+    for (const c of batch) if (c.shift === null) clears.set(c.personId, [...(clears.get(c.personId) ?? []), c.date])
+    await api.upsertOverrides(household.id, sets)
+    for (const [personId, dates] of clears) await api.deleteOverrides(personId, dates)
+    void api.broadcastChange(channel, clientId)
+    return true
+  } catch (e) {
+    showToast(errorText(e))
+    scheduleRefetch(0)
+    return false
+  }
+}
+
+/** Forget the undo history and counts (on Done). Pending writes are flushed first. */
+export async function paintFinish(): Promise<boolean> {
+  const ok = await paintFlush()
+  paintUndoStack = []
+  set({ paint: { added: 0, cleared: 0, undoDepth: 0 } })
+  return ok
 }
 
 export const PERSON_COLORS = ['#2f6fd0', '#c2417a', '#5d7f2e', '#8a4fc7', '#0f8a8a', '#b5562b']

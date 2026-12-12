@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { describeRoster } from '../lib/roster'
+import { describeRoster, isManualRoster } from '../lib/roster'
 import type { Person } from '../lib/types'
 import { COPY, HOUSEHOLD_TYPES } from '../lib/copy'
 import { pushBlockedReason, subscribeToPush, unsubscribeFromPush } from '../lib/push'
@@ -13,9 +13,11 @@ import { RosterEditor } from './RosterEditor'
 interface Props {
   state: AppState
   onSubscribe: () => void
+  /** open paint mode for a person who just chose "No fixed pattern" */
+  onStartPaint: (personId: string) => void
 }
 
-export function Settings({ state, onSubscribe }: Props) {
+export function Settings({ state, onSubscribe, onStartPaint }: Props) {
   const household = state.household!
   const locked = !canWrite(state)
   const lockTitle = locked ? LOCKED_MESSAGE : undefined
@@ -102,7 +104,7 @@ export function Settings({ state, onSubscribe }: Props) {
                   </span>
                   <div className="pactions">
                     <button type="button" className="btn btn-sm" onClick={() => setRosterFor(p.id)} disabled={locked} title={lockTitle}>
-                      {p.roster ? 'Edit roster' : 'Set roster'}
+                      {p.roster ? (isManualRoster(p.roster) ? 'Work type' : 'Edit roster') : 'Set roster'}
                     </button>
                     <button
                       type="button"
@@ -237,7 +239,7 @@ export function Settings({ state, onSubscribe }: Props) {
         <strong>{APP_FULL_NAME}</strong> {APP_BYLINE}
       </footer>
 
-      {rosterPerson && <RosterEditor person={rosterPerson} onClose={() => setRosterFor(null)} />}
+      {rosterPerson && <RosterEditor person={rosterPerson} onClose={() => setRosterFor(null)} onManualSaved={onStartPaint} />}
     </div>
   )
 }

@@ -217,7 +217,7 @@ button { cursor: pointer; }
   display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10px; line-height: 14px;
   padding: 0 4px; border-radius: 3px; background: var(--surface-3); color: var(--text); border-left: 3px solid var(--person, var(--accent));
 }
-.more { font-size: 10px; color: var(--muted); font-weight: 600; }
+.more { font-size: 10px; color: var(--muted); font-weight: 600; padding-right: 12px; }
 
 /* ---- Agenda and notes ---- */
 .section { margin-top: 16px; }

@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
-import { addDays, formatTime, longDate, monthGrid, monthLabel, shortDate, todayISO, WEEKDAYS_MON, weekdayMon, ymFrom } from '../lib/dates'
+import { addDays, longDate, monthGrid, monthLabel, shortDate, todayISO, WEEKDAYS_MON, weekdayMon, ymFrom } from '../lib/dates'
 import { applyBrush, copyWeek, type Brush, type RosterKind, type ShiftChange } from '../lib/paint'
 import { effectiveShift, isManualRoster, overrideKey, type Shift } from '../lib/roster'
 import { visibleEvent, type VisibleEvent } from '../lib/visibility'
+import { describeTimes } from '../lib/duration'
 import type { CalEvent, Person } from '../lib/types'
 import { LOCKED_MESSAGE } from '../lib/billing'
 import { canWrite, householdCopy, paintApply, paintFinish, paintFlush, paintUndo, saveMonthNote, showWhosHome, viewerPerson, type AppState } from '../state/store'
@@ -396,10 +397,8 @@ export function MonthView({ state, year, month0, onMove, onOpenDay, gratitudeDat
                       {e.end_date && e.end_date !== e.date ? <><br />to {shortDate(e.end_date)}</> : null}
                     </span>
                     <span className="what">
-                      <span className={`title${e.busy ? ' busy-label' : ''}`}>
-                        {e.start_time ? `${formatTime(e.start_time)}${e.end_time ? ` to ${formatTime(e.end_time)}` : ''} ` : ''}
-                        {e.title}
-                      </span>
+                      <span className="when-time">{describeTimes(e)}</span>
+                      <span className={`title${e.busy ? ' busy-label' : ''}`}>{e.title}</span>
                       <span className="meta">
                         <span className="who">
                           <span className="dot" style={{ '--person': person?.color ?? 'var(--muted)' } as React.CSSProperties} aria-hidden="true" />

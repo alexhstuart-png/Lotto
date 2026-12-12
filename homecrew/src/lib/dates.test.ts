@@ -7,6 +7,7 @@ import {
   loadRangeForYear,
   monthGrid,
   parseTimeFromText,
+  parseTimesFromText,
   weekdayMon,
 } from './dates'
 
@@ -57,6 +58,18 @@ describe('dates', () => {
     expect(parseTimeFromText('Buy 2 tickets')).toEqual({ title: 'Buy 2 tickets', time: null })
     expect(parseTimeFromText('Swim')).toEqual({ title: 'Swim', time: null })
     expect(parseTimeFromText('6pm')).toEqual({ title: '6pm', time: '18:00' })
+  })
+
+  it('pulls a time range out of free text', () => {
+    expect(parseTimesFromText('Training 7.30am-2.30pm')).toEqual({ title: 'Training', time: '07:30', endTime: '14:30' })
+    expect(parseTimesFromText('Training 7.30-2.30pm')).toEqual({ title: 'Training', time: '07:30', endTime: '14:30' })
+    expect(parseTimesFromText('Swim 9-11am')).toEqual({ title: 'Swim', time: '09:00', endTime: '11:00' })
+    expect(parseTimesFromText('Dinner 6pm to 8pm')).toEqual({ title: 'Dinner', time: '18:00', endTime: '20:00' })
+    expect(parseTimesFromText('Shift 6pm - 2am')).toEqual({ title: 'Shift', time: '18:00', endTime: '02:00' })
+    expect(parseTimesFromText('Course from 07:30 until 14:30')).toEqual({ title: 'Course', time: '07:30', endTime: '14:30' })
+    expect(parseTimesFromText('Dinner 6pm')).toEqual({ title: 'Dinner', time: '18:00', endTime: null })
+    expect(parseTimesFromText('Buy 2-3 tickets')).toEqual({ title: 'Buy 2-3 tickets', time: null, endTime: null })
+    expect(parseTimesFromText('Swim')).toEqual({ title: 'Swim', time: null, endTime: null })
   })
 
   it('formats times for display', () => {

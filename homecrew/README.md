@@ -344,10 +344,14 @@ and the edit form have a "How long" picker (`src/lib/duration.ts`, tested):
   its end date.
 - Day choices (All day, 2 days to 2 weeks) fill in the end date. "All day"
   clears the time. Longer stays keep the start time as when things begin.
+- A range typed into quick add sets both ends: "Training 7.30am-2.30pm",
+  "Swim 9-11am", "Dinner 6pm to 8pm". An end before the start means
+  overnight. A picked duration overrides the typed end.
 - The edit form also has plain Starts, Ends and Ends on boxes; the picker
   reflects them and shows "Custom" for a span no option matches.
 
-The day sheet shows "6pm" over "to 8pm", the agenda shows "6pm to 8pm", and a
+The day sheet shows "6pm" over "to 8pm", every agenda row carries a time line
+("7:30am to 2:30pm", "6pm" or "All day") above its title, and a
 plan over several days draws as one band in its person's colour across the
 month grid. The database checks that an end time has a start time and, on a
 single day, comes after it. Busy plans of other members include the end time.

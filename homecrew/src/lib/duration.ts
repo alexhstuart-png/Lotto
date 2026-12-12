@@ -121,3 +121,9 @@ export function describeSpan(plan: SpanLike): string {
   if (end !== plan.date) return `${shortDate(plan.date)} to ${shortDate(end)}`
   return plan.start_time ? formatTime(plan.start_time) : 'All day'
 }
+
+/** Just the clock part for a list: "7:30am to 2:30pm", "6pm" or "All day". */
+export function describeTimes(plan: Pick<SpanLike, 'start_time' | 'end_time'>): string {
+  if (!plan.start_time) return 'All day'
+  return plan.end_time ? `${formatTime(plan.start_time)} to ${formatTime(plan.end_time)}` : formatTime(plan.start_time)
+}

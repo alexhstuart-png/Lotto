@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyDuration, describeSpan, durationKeyOf, DURATION_OPTIONS, endTimeInvalid, isTimedDuration } from './duration'
+import { applyDuration, describeSpan, describeTimes, durationKeyOf, DURATION_OPTIONS, endTimeInvalid, isTimedDuration } from './duration'
 
 describe('applyDuration', () => {
   it('leaves a plan open ended for an empty or unknown key', () => {
@@ -69,5 +69,13 @@ describe('describeSpan', () => {
     expect(describeSpan({ date: '2027-04-23', start_time: '18:00', end_date: null, end_time: '20:00' })).toBe('6pm to 8pm')
     expect(describeSpan({ date: '2027-04-23', start_time: '22:00', end_date: '2027-04-24', end_time: '02:00' })).toBe('10pm to 2am Sat 24 Apr')
     expect(describeSpan({ date: '2027-04-23', start_time: null, end_date: '2027-04-25', end_time: null })).toBe('Fri 23 Apr to Sun 25 Apr')
+  })
+})
+
+describe('describeTimes', () => {
+  it('gives only the clock part', () => {
+    expect(describeTimes({ start_time: null, end_time: null })).toBe('All day')
+    expect(describeTimes({ start_time: '07:30', end_time: null })).toBe('7:30am')
+    expect(describeTimes({ start_time: '07:30', end_time: '14:30' })).toBe('7:30am to 2:30pm')
   })
 })

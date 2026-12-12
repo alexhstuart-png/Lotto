@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState, type FormEvent } from 'react'
-import { formatTime, longDate, parseTimeFromText, shortDate, todayISO } from '../lib/dates'
+import { addDays, formatTime, longDate, parseTimesFromText, shortDate, todayISO } from '../lib/dates'
 import type { Copy } from '../lib/copy'
-import { applyDuration, DEFAULT_START, describeSpan, durationKeyOf, DURATION_OPTIONS, endTimeInvalid, isTimedDuration } from '../lib/duration'
+import { applyDuration, DEFAULT_START, describeSpan, durationKeyOf, DURATION_OPTIONS, endTimeInvalid, isTimedDuration, type Span } from '../lib/duration'
 import { effectiveShift, isManualRoster, rosterShift, SHIFT_LABEL, type Shift } from '../lib/roster'
 import { isVisibility, lastVisibility, rememberVisibility, visibleEvent, VISIBILITY_LABEL, type VisibleEvent, type Visibility } from '../lib/visibility'
 import type { CalEvent, EventInput, Person } from '../lib/types'
@@ -281,9 +281,14 @@ function QuickAdd({ iso, people, copy, locked }: { iso: string; people: Person[]
   // time box that appears when the text has none.
   const [durationKey, setDurationKey] = useState('')
   const [startTime, setStartTime] = useState('')
-  const parsed = parseTimeFromText(text)
+  const parsed = parseTimesFromText(text)
   const start = parsed.time ?? (isTimedDuration(durationKey) && startTime ? startTime : null)
-  const span = applyDuration(iso, start, durationKey)
+  // A typed range ("Training 7.30am-2.30pm") sets the end directly; a
+  // picked duration wins over it. An end before the start means overnight.
+  const span: Span =
+    !durationKey && parsed.endTime && start
+      ? { start_time: start, end_date: parsed.endTime <= start ? addDays(iso, 1) : null, end_time: parsed.endTime }
+      : applyDuration(iso, start, durationKey)
   const needsStart = isTimedDuration(durationKey) && !parsed.time
 
   function pickDuration(key: string) {
@@ -353,7 +358,7 @@ function QuickAdd({ iso, people, copy, locked }: { iso: string; people: Person[]
           How long
         </label>
         <select id={`dur-${iso}`} className="select" style={{ width: 'auto', minHeight: 36 }} value={durationKey} onChange={(e) => pickDuration(e.target.value)}>
-          <option value="">How long?</option>
+          <option value="">{parsed.endTime ? 'As typed' : 'How long?'}</option>
           {DURATION_OPTIONS.map((o) => (
             <option key={o.key} value={o.key}>
               {o.label}

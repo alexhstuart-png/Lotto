@@ -235,6 +235,7 @@ button { cursor: pointer; }
 .agenda li:first-child { border-top: 0; }
 .agenda .when { flex: 0 0 72px; font-size: 13px; color: var(--muted); font-weight: 600; }
 .agenda .what { flex: 1; min-width: 0; }
+.agenda .what .when-time { display: block; font-size: 13px; font-weight: 600; color: var(--muted); }
 .agenda .what .title { display: block; font-weight: 600; overflow-wrap: break-word; }
 .agenda .what .meta { display: block; font-size: 13px; color: var(--muted); overflow-wrap: break-word; }
 .agenda button { text-align: left; background: none; border: 0; padding: 0; width: 100%; display: flex; gap: 10px; color: inherit; }

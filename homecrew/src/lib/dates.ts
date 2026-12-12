@@ -155,6 +155,68 @@ export function eachDay(from: string, to: string, cap = 400): string[] {
 
 const TIME_RE =
   /(?:^|\s)(?:at\s+)?(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm|a\.m\.|p\.m\.)?(?=\s|$)/i
+// A range: "7.30am-2.30pm", "9-11am", "6pm to 8pm", "07:30 - 14:30", "from 1pm until 3pm".
+const RANGE_RE =
+  /(?:^|\s)(?:at\s+|from\s+)?(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm|a\.m\.|p\.m\.)?\s*(?:-|–|—|to|until|till)\s*(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm|a\.m\.|p\.m\.)?(?=\s|$)/i
+
+type Meridiem = 'am' | 'pm' | null
+
+function meridiemOf(raw: string | undefined): Meridiem {
+  if (!raw) return null
+  const m = raw.toLowerCase().replace(/\./g, '')
+  return m === 'am' || m === 'pm' ? m : null
+}
+
+/** HH:MM from the pieces of a clock time, or null when they do not make one. */
+function clock(hourRaw: number, minutes: number, mer: Meridiem): string | null {
+  if (minutes > 59) return null
+  let hour = hourRaw
+  if (mer) {
+    if (hour < 1 || hour > 12) return null
+    if (mer === 'pm' && hour !== 12) hour += 12
+    if (mer === 'am' && hour === 12) hour = 0
+  } else if (hour > 23) {
+    return null
+  }
+  return `${pad2(hour)}:${pad2(minutes)}`
+}
+
+function stripMatch(src: string, m: RegExpExecArray): string {
+  const title = (src.slice(0, m.index) + ' ' + src.slice(m.index + m[0].length))
+    .replace(/\s+/g, ' ')
+    .replace(/\s+(at|from|@)$/i, '')
+    .trim()
+  return title || src
+}
+
+/**
+ * Like parseTimeFromText but also understands a range such as
+ * "Training 7.30am-2.30pm" or "Shift 6pm to 2am". A start with no am/pm
+ * borrows it from the end ("9-11am"), flipping to the morning when that
+ * would put the start after the end ("7.30-2.30pm"). Two bare numbers only
+ * count as a range when both carry minutes ("07:30-14:30").
+ */
+export function parseTimesFromText(text: string): { title: string; time: string | null; endTime: string | null } {
+  const src = text.trim().replace(/\s+/g, ' ')
+  const r = RANGE_RE.exec(src)
+  if (r) {
+    const endMer = meridiemOf(r[6])
+    const startMerGiven = meridiemOf(r[3])
+    const looksLikeTimes = (endMer !== null || r[5] !== undefined) && (startMerGiven !== null || endMer !== null || r[2] !== undefined)
+    if (looksLikeTimes) {
+      const end = clock(Number(r[4]), r[5] ? Number(r[5]) : 0, endMer)
+      let start = clock(Number(r[1]), r[2] ? Number(r[2]) : 0, startMerGiven ?? endMer)
+      if (start && end && !startMerGiven && endMer === 'pm' && start >= end) {
+        start = clock(Number(r[1]), r[2] ? Number(r[2]) : 0, 'am')
+      }
+      if (start && end && start !== end) {
+        return { title: stripMatch(src, r), time: start, endTime: end }
+      }
+    }
+  }
+  const single = parseTimeFromText(src)
+  return { ...single, endTime: null }
+}
 
 /**
  * Pull a start time out of free text such as "Dinner 6pm", "Dentist 9:30am"

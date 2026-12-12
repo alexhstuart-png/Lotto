@@ -1,4 +1,4 @@
--- SwingCal schema. Everything SwingCal owns is prefixed cal_ so it can share
+-- HomeCrew schema. Everything HomeCrew owns is prefixed cal_ so it can share
 -- a Supabase project with other apps. Apply to a fresh project with
 --   supabase db push      (or paste into the SQL editor)
 -- Reproduces exactly what is live in the dev project.

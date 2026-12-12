@@ -1,4 +1,4 @@
--- SwingCal gratitude feature: daily entries, per user settings and Web Push
+-- HomeCrew gratitude feature: daily entries, per user settings and Web Push
 -- subscriptions. Only cal_ objects are touched. Apply after 0001_init.sql.
 
 -- ---------------------------------------------------------------------------

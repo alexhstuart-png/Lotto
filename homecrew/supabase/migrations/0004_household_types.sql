@@ -1,4 +1,4 @@
--- SwingCal household types and private plans. Apply after 0002_gratitude.sql.
+-- HomeCrew household types and private plans. Apply after 0002_gratitude.sql.
 -- Only cal_ objects are touched.
 
 -- ---------------------------------------------------------------------------

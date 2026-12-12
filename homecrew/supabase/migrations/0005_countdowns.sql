@@ -1,4 +1,4 @@
--- SwingCal countdowns. Apply after 0004_household_types.sql. Only cal_ objects.
+-- HomeCrew countdowns. Apply after 0004_household_types.sql. Only cal_ objects.
 
 -- Plans can be counted down to.
 alter table public.cal_events add column countdown boolean not null default false;

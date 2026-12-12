@@ -1,4 +1,4 @@
--- SwingCal billing: one Stripe subscription per household, 14 day trial,
+-- HomeCrew billing: one Stripe subscription per household, 14 day trial,
 -- 7 day grace after a failed payment, read only when lapsed.
 -- Apply after 0005_countdowns.sql. Only cal_ objects are touched.
 

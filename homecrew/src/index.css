@@ -221,6 +221,10 @@ button { cursor: pointer; }
   display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10px; line-height: 14px;
   padding: 0 4px; border-radius: 3px; background: var(--surface-3); color: var(--text); border-left: 3px solid var(--person, var(--accent));
 }
+/* A plan that runs over several days shows as one band in its person's colour. */
+.chip.span { background: color-mix(in srgb, var(--person, var(--accent)) 24%, var(--surface-3)); }
+.chip.span-start, .chip.span-mid { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.chip.span-mid, .chip.span-end { border-top-left-radius: 0; border-bottom-left-radius: 0; border-left-color: transparent; }
 .more { font-size: 10px; color: var(--muted); font-weight: 600; padding-right: 12px; }
 
 /* ---- Agenda and notes ---- */
@@ -276,12 +280,16 @@ button { cursor: pointer; }
 .person-shift { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 0; border-top: 1px solid var(--line); }
 .person-shift:first-child { border-top: 0; }
 .person-shift .name { font-weight: 600; min-width: 80px; display: inline-flex; align-items: center; gap: 6px; }
-.plan { display: flex; gap: 10px; align-items: flex-start; padding: 10px 0; border-top: 1px solid var(--line); }
+/* Time, body and actions. On a phone the actions wrap onto their own line
+   under the text instead of squeezing the title to one letter per line. */
+.plan { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: flex-start; padding: 10px 0; border-top: 1px solid var(--line); }
 .plan .time { flex: 0 0 60px; font-size: 14px; color: var(--muted); font-weight: 600; padding-top: 2px; }
-.plan .body { flex: 1; min-width: 0; }
+.plan .time .until { display: block; font-size: 12px; font-weight: 500; }
+.plan .body { flex: 1 1 160px; min-width: 0; }
 .plan .title { font-weight: 600; overflow-wrap: anywhere; }
 .plan .note { font-size: 14px; color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; }
-.plan .actions { display: flex; gap: 4px; }
+.plan .actions { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; margin-left: auto; }
+.span-hint { flex-basis: 100%; }
 .plan-form { background: var(--surface-2); border-radius: var(--radius-sm); padding: 10px; margin-top: 6px; }
 .plan-form .field { margin-bottom: 10px; }
 .quick { display: flex; gap: 8px; align-items: stretch; }

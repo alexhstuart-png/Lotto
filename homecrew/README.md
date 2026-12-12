@@ -176,7 +176,8 @@ src/
   sw.ts              custom service worker: precache, offline shell, push notifications
   index.css          design tokens (light and dark) and all styling
 supabase/
-  migrations/        0001_init.sql, 0002_gratitude.sql, 0004_household_types.sql, 0005_countdowns.sql
+  migrations/        0001_init.sql, 0002_gratitude.sql, 0004_household_types.sql, 0005_countdowns.sql,
+                     0006_billing.sql, 0007_event_end_time.sql
   tests/             visibility_proof.sql (run in the SQL editor, rolls itself back)
   functions/         send-gratitude-reminders Edge Function
 ```
@@ -330,6 +331,26 @@ Undo reverses the last tap or drag until Done.
 After someone picks "No fixed pattern" the app jumps to the current month in
 paint mode. A manual person with no shifts in the viewed month gets a
 "No shifts added for this month yet" prompt above the grid.
+
+## Plan durations
+
+A plan can say how long it runs (`cal_events.end_time`,
+`supabase/migrations/0007_event_end_time.sql`, applied after 0006). Quick add
+and the edit form have a "How long" picker (`src/lib/duration.ts`, tested):
+
+- Timed choices (30 minutes to 8 hours) fill in the end time from the start.
+  "Dinner 6pm" + 2 hours is 6pm to 8pm. With no time in the text a start box
+  appears, preset to 9am. A plan that runs past midnight gets the next day as
+  its end date.
+- Day choices (All day, 2 days to 2 weeks) fill in the end date. "All day"
+  clears the time. Longer stays keep the start time as when things begin.
+- The edit form also has plain Starts, Ends and Ends on boxes; the picker
+  reflects them and shows "Custom" for a span no option matches.
+
+The day sheet shows "6pm" over "to 8pm", the agenda shows "6pm to 8pm", and a
+plan over several days draws as one band in its person's colour across the
+month grid. The database checks that an end time has a start time and, on a
+single day, comes after it. Busy plans of other members include the end time.
 
 ## Countdowns
 

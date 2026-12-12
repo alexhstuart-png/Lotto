@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState, type FormEvent } from 'react'
 import { formatTime, longDate, parseTimeFromText, shortDate, todayISO } from '../lib/dates'
 import type { Copy } from '../lib/copy'
+import { applyDuration, DEFAULT_START, describeSpan, durationKeyOf, DURATION_OPTIONS, endTimeInvalid, isTimedDuration } from '../lib/duration'
 import { effectiveShift, isManualRoster, rosterShift, SHIFT_LABEL, type Shift } from '../lib/roster'
 import { isVisibility, lastVisibility, rememberVisibility, visibleEvent, VISIBILITY_LABEL, type VisibleEvent, type Visibility } from '../lib/visibility'
 import type { CalEvent, EventInput, Person } from '../lib/types'
@@ -74,7 +75,10 @@ export function DaySheet({ state, iso, onClose }: Props) {
             />
           ) : (
             <div className="plan" key={e.id}>
-              <div className="time">{e.start_time ? formatTime(e.start_time) : 'All day'}</div>
+              <div className="time">
+                {e.start_time ? formatTime(e.start_time) : 'All day'}
+                {e.end_time && <span className="until">to {formatTime(e.end_time)}</span>}
+              </div>
               <div className="body">
                 <div className={`title${e.busy ? ' busy-label' : ''}`}>{e.title}</div>
                 <div className="who">
@@ -272,7 +276,20 @@ function QuickAdd({ iso, people, copy, locked }: { iso: string; people: Person[]
   const [showNote, setShowNote] = useState(false)
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
+  // "How long": fills the end time or end date from the start. A timed
+  // duration needs a start; it comes from the text ("Dinner 6pm") or the
+  // time box that appears when the text has none.
+  const [durationKey, setDurationKey] = useState('')
+  const [startTime, setStartTime] = useState('')
   const parsed = parseTimeFromText(text)
+  const start = parsed.time ?? (isTimedDuration(durationKey) && startTime ? startTime : null)
+  const span = applyDuration(iso, start, durationKey)
+  const needsStart = isTimedDuration(durationKey) && !parsed.time
+
+  function pickDuration(key: string) {
+    setDurationKey(key)
+    if (isTimedDuration(key) && !parsed.time && !startTime) setStartTime(DEFAULT_START)
+  }
 
   async function submit(e: FormEvent) {
     e.preventDefault()
@@ -281,8 +298,9 @@ function QuickAdd({ iso, people, copy, locked }: { iso: string; people: Person[]
     const ok = await addEvent({
       person_id: who || null,
       date: iso,
-      end_date: null,
-      start_time: parsed.time,
+      end_date: span.end_date,
+      start_time: span.start_time,
+      end_time: span.end_time,
       title: parsed.title.trim().slice(0, 140),
       note: note.trim() ? note.trim().slice(0, 2000) : null,
       visibility,
@@ -295,6 +313,8 @@ function QuickAdd({ iso, people, copy, locked }: { iso: string; people: Person[]
       setText('')
       setNote('')
       setShowNote(false)
+      setDurationKey('')
+      setStartTime('')
     }
   }
 
@@ -329,7 +349,28 @@ function QuickAdd({ iso, people, copy, locked }: { iso: string; people: Person[]
             </option>
           ))}
         </select>
-        {parsed.time && <span className="small muted">at {formatTime(parsed.time)}</span>}
+        <label className="visually-hidden" htmlFor={`dur-${iso}`}>
+          How long
+        </label>
+        <select id={`dur-${iso}`} className="select" style={{ width: 'auto', minHeight: 36 }} value={durationKey} onChange={(e) => pickDuration(e.target.value)}>
+          <option value="">How long?</option>
+          {DURATION_OPTIONS.map((o) => (
+            <option key={o.key} value={o.key}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+        {needsStart && (
+          <>
+            <label className="visually-hidden" htmlFor={`st-${iso}`}>
+              Starts at
+            </label>
+            <input id={`st-${iso}`} className="input" type="time" style={{ width: 'auto', minHeight: 36 }} value={startTime} onChange={(e) => setStartTime(e.target.value)} />
+          </>
+        )}
+        {(span.start_time || span.end_date) && (
+          <span className="small muted span-hint">{describeSpan({ date: iso, ...span })}</span>
+        )}
         <VisibilityPicker id={`vis-${iso}`} value={visibility} onChange={setVisibility} copy={copy} />
         <CountdownToggle event={{ date: iso, end_date: null, countdown }} value={countdown} onChange={setCountdown} />
         {!showNote && (
@@ -368,6 +409,7 @@ function PlanForm({
   const [time, setTime] = useState(initial.start_time ?? '')
   const [who, setWho] = useState(initial.person_id ?? '')
   const [endDate, setEndDate] = useState(initial.end_date ?? '')
+  const [endTime, setEndTime] = useState(initial.end_time ?? '')
   const [note, setNote] = useState(initial.note ?? '')
   const [visibility, setVisibility] = useState<Visibility>(initial.visibility)
   const [countdown, setCountdown] = useState(initial.countdown)
@@ -375,6 +417,21 @@ function PlanForm({
   const [error, setError] = useState<string | null>(null)
   // Only the owner can change who sees a plan; legacy plans with no owner stay shared.
   const canChangeVisibility = initial.owner_id !== null && initial.owner_id === viewer
+  const current = { date: initial.date, start_time: time || null, end_date: endDate || null, end_time: endTime || null }
+  // The picker reflects the fields; choosing an option fills them in.
+  const durationKey = durationKeyOf(current)
+
+  function pickDuration(key: string) {
+    const next = applyDuration(initial.date, time || null, key)
+    if (!key) {
+      setEndTime('')
+      setEndDate('')
+      return
+    }
+    setTime(next.start_time ?? '')
+    setEndDate(next.end_date ?? '')
+    setEndTime(next.end_time ?? '')
+  }
 
   async function submit(e: FormEvent) {
     e.preventDefault()
@@ -386,12 +443,21 @@ function PlanForm({
       setError('The end date cannot be before the start')
       return
     }
+    if (endTime && !time) {
+      setError('Add a start time to go with the end time')
+      return
+    }
+    if (endTimeInvalid(current)) {
+      setError('The end time must be after the start time')
+      return
+    }
     setBusy(true)
     await onSave({
       person_id: who || null,
       date: initial.date,
       end_date: endDate || null,
       start_time: time || null,
+      end_time: endTime || null,
       title: title.trim().slice(0, 140),
       note: note.trim() ? note.trim().slice(0, 2000) : null,
       ...(canChangeVisibility ? { visibility } : {}),
@@ -409,8 +475,25 @@ function PlanForm({
       </div>
       <div className="row row-wrap">
         <div className="field grow">
-          <label htmlFor={`tm-${initial.id}`}>Time</label>
+          <label htmlFor={`tm-${initial.id}`}>Starts</label>
           <input id={`tm-${initial.id}`} className="input" type="time" value={time} onChange={(e) => setTime(e.target.value)} />
+        </div>
+        <div className="field grow">
+          <label htmlFor={`et-${initial.id}`}>Ends</label>
+          <input id={`et-${initial.id}`} className="input" type="time" value={endTime} onChange={(e) => setEndTime(e.target.value)} />
+        </div>
+      </div>
+      <div className="row row-wrap">
+        <div className="field grow">
+          <label htmlFor={`dur-${initial.id}`}>How long</label>
+          <select id={`dur-${initial.id}`} className="select" value={durationKey} onChange={(e) => pickDuration(e.target.value)}>
+            <option value="">{endTime || (endDate && endDate !== initial.date) ? 'Custom' : 'No end'}</option>
+            {DURATION_OPTIONS.map((o) => (
+              <option key={o.key} value={o.key}>
+                {o.label}
+              </option>
+            ))}
+          </select>
         </div>
         <div className="field grow">
           <label htmlFor={`w-${initial.id}`}>Who</label>
@@ -425,7 +508,7 @@ function PlanForm({
         </div>
       </div>
       <div className="field">
-        <label htmlFor={`ed-${initial.id}`}>Ends on (optional, for trips and leave)</label>
+        <label htmlFor={`ed-${initial.id}`}>Ends on (for trips, leave and plans past midnight)</label>
         <input id={`ed-${initial.id}`} className="input" type="date" min={initial.date} value={endDate} onChange={(e) => setEndDate(e.target.value)} />
       </div>
       {canChangeVisibility && (

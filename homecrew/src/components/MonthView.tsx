@@ -31,6 +31,13 @@ interface Props {
 
 const MAX_CHIPS = 2
 
+/** Multi-day plans draw as one band in the person's colour: start, middle and end days join up. */
+function spanClass(e: Pick<CalEvent, 'date' | 'end_date'>, iso: string): string {
+  const end = e.end_date ?? e.date
+  if (end === e.date) return ''
+  return iso === e.date ? ' span span-start' : iso === end ? ' span span-end' : ' span span-mid'
+}
+
 interface Drag {
   startIso: string
   moved: boolean
@@ -356,7 +363,7 @@ export function MonthView({ state, year, month0, onMove, onOpenDay, gratitudeDat
                       {dayEvents.slice(0, MAX_CHIPS).map((e) => (
                         <span
                           key={e.id}
-                          className={`chip${e.busy ? ' busy' : ''}${e.countdown ? ' cd' : ''}`}
+                          className={`chip${e.busy ? ' busy' : ''}${e.countdown ? ' cd' : ''}${spanClass(e, cell.iso)}`}
                           title={e.countdown ? 'Counting down' : undefined}
                           style={{ '--person': whoFor(e)?.color } as React.CSSProperties}
                         >
@@ -390,7 +397,7 @@ export function MonthView({ state, year, month0, onMove, onOpenDay, gratitudeDat
                     </span>
                     <span className="what">
                       <span className={`title${e.busy ? ' busy-label' : ''}`}>
-                        {e.start_time ? `${formatTime(e.start_time)} ` : ''}
+                        {e.start_time ? `${formatTime(e.start_time)}${e.end_time ? ` to ${formatTime(e.end_time)}` : ''} ` : ''}
                         {e.title}
                       </span>
                       <span className="meta">

@@ -38,6 +38,8 @@ export interface CalEvent {
   end_date: string | null
   /** HH:MM or null */
   start_time: string | null
+  /** HH:MM or null; needs a start time, and ends on end_date when that is set */
+  end_time: string | null
   title: string
   note: string | null
   visibility: Visibility
@@ -72,6 +74,7 @@ export type EventInput = {
   date: string
   end_date: string | null
   start_time: string | null
+  end_time: string | null
   title: string
   note: string | null
   visibility: Visibility

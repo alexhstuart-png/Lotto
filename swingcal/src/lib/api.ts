@@ -211,6 +211,25 @@ export async function fetchRange(householdId: string, from: string, to: string):
   }
 }
 
+/** Plans flagged for a countdown from today on, with no upper date limit. */
+export async function fetchCountdowns(householdId: string, today: string): Promise<CalEvent[]> {
+  const [own, busy] = await Promise.all([
+    supabase
+      .from('cal_events')
+      .select('*')
+      .eq('household_id', householdId)
+      .eq('countdown', true)
+      .or(`date.gte.${today},end_date.gte.${today}`)
+      .order('date', { ascending: true }),
+    supabase.rpc('cal_busy_events', { p_from: today, p_to: '9999-12-31' }),
+  ])
+  const busyRows = check<Omit<CalEvent, 'title' | 'note' | 'visibility' | 'created_at'>[]>(busy, 'Could not load countdowns')
+  const busyEvents: CalEvent[] = busyRows
+    .filter((b) => b.countdown)
+    .map((b) => ({ ...b, title: '', note: null, visibility: 'busy', created_at: '' }))
+  return [...check<CalEvent[]>(own, 'Could not load countdowns'), ...busyEvents]
+}
+
 export async function fetchMonthNote(householdId: string, ym: string): Promise<MonthNote | null> {
   const res = await supabase
     .from('cal_month_notes')

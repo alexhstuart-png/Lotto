@@ -7,7 +7,7 @@ import type { RealtimeChannel, Session, User } from '@supabase/supabase-js'
 import { useSyncExternalStore } from 'react'
 import * as api from '../lib/api'
 import { copyFor, whosHomeDefault, type Copy, type HouseholdType } from '../lib/copy'
-import { loadRangeForYear, ymOf } from '../lib/dates'
+import { loadRangeForYear, todayISO, ymOf } from '../lib/dates'
 import { deviceTimeZone, localNow, whichSummaryIsDue, type DueSummary, type GratitudeEntry } from '../lib/gratitude'
 import { overrideKey, type Roster, type Shift } from '../lib/roster'
 import { supabase } from '../lib/supabase'
@@ -208,14 +208,18 @@ export async function refetch(year: number): Promise<void> {
       const [y, m] = cur.split('-').map(Number)
       cur = m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`
     }
-    const [fresh, people, range, monthNotes, gratitude, settings] = await Promise.all([
+    const [fresh, people, range, monthNotes, gratitude, settings, countdowns] = await Promise.all([
       api.fetchHousehold(),
       api.fetchPeople(),
       api.fetchRange(household.id, from, to),
       api.fetchMonthNotes(household.id, yms),
       api.fetchGratitude(household.id, from, to),
       api.fetchMySettings(),
+      api.fetchCountdowns(household.id, todayISO()),
     ])
+    // Countdowns can sit beyond the yearly window; merge them in once each.
+    const seen = new Set(range.events.map((e) => e.id))
+    const events = sortEvents([...range.events, ...countdowns.filter((e) => !seen.has(e.id))])
     if (!fresh) {
       // Our membership vanished (e.g. removed in another tab).
       await teardownHousehold()
@@ -231,7 +235,7 @@ export async function refetch(year: number): Promise<void> {
     set((s) => ({
       household: fresh,
       people,
-      events: range.events,
+      events,
       dayNotes,
       overrides,
       monthNotes: mn,
@@ -461,6 +465,7 @@ export function defaultSettings(userId: string): UserSettings {
     last_month_summary_seen: null,
     last_year_memory_seen: null,
     show_whos_home: null,
+    show_roster_countdown: true,
   }
 }
 
@@ -603,6 +608,11 @@ export function markSummarySeen(due: DueSummaryWithEntries): Promise<boolean> {
   }
   if (settings.last_year_memory_seen && settings.last_year_memory_seen >= due.year) return Promise.resolve(true)
   return updateSettings({ last_year_memory_seen: due.year })
+}
+
+/** The viewer's own person row, if they have one. */
+export function viewerPerson(s: AppState): Person | null {
+  return s.people.find((p) => p.user_id && p.user_id === s.user?.id) ?? null
 }
 
 /** Helpers for views */

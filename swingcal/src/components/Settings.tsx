@@ -171,6 +171,13 @@ export function Settings({ state }: Props) {
           ))}
         </div>
         <div className="switch">
+          <label htmlFor="rostercd">
+            My roster countdown
+            <span className="small muted">"Days off in N days" and "Back to work in N days" at the top of the calendar, when you have a roster</span>
+          </label>
+          <input id="rostercd" type="checkbox" className="toggle" role="switch" checked={effectiveSettings(state).show_roster_countdown} onChange={(e) => void updateSettings({ show_roster_countdown: e.target.checked })} />
+        </div>
+        <div className="switch">
           <label htmlFor="whoshome">
             {copy.whosHomeLabel} strip
             <span className="small muted">{copy.whosHomeHint}</span>

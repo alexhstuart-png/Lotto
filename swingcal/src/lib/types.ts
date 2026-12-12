@@ -35,6 +35,8 @@ export interface CalEvent {
   visibility: Visibility
   /** null on plans made before ownership existed: shared and editable by anyone */
   owner_id: string | null
+  /** show in the countdown strip until the date passes */
+  countdown: boolean
   created_at: string
 }
 
@@ -65,6 +67,7 @@ export type EventInput = {
   title: string
   note: string | null
   visibility: Visibility
+  countdown: boolean
 }
 
 export interface UserSettings {
@@ -81,6 +84,8 @@ export interface UserSettings {
   last_year_memory_seen: number | null
   /** null = default for the household type */
   show_whos_home: boolean | null
+  /** the automatic "days off in N days" card */
+  show_roster_countdown: boolean
 }
 
 export type UserSettingsPatch = Partial<Omit<UserSettings, 'user_id'>>

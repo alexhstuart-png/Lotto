@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState, type FormEvent } from 'react'
-import { formatTime, longDate, parseTimeFromText, shortDate } from '../lib/dates'
+import { formatTime, longDate, parseTimeFromText, shortDate, todayISO } from '../lib/dates'
 import type { Copy } from '../lib/copy'
 import { effectiveShift, rosterShift, SHIFT_LABEL, type Shift } from '../lib/roster'
 import { isVisibility, lastVisibility, rememberVisibility, visibleEvent, VISIBILITY_LABEL, type VisibleEvent, type Visibility } from '../lib/visibility'
@@ -83,6 +83,7 @@ export function DaySheet({ state, iso, onClose }: Props) {
               </div>
               {e.editable && (
               <div className="actions">
+                <CountdownToggle event={e} onChange={(on) => void editEvent(e.id, { countdown: on })} />
                 <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEditing(e.id)} aria-label={`Edit ${e.title}`}>
                   Edit
                 </button>
@@ -187,6 +188,33 @@ function PersonShiftRow({ person, iso, overrides }: { person: Person; iso: strin
   )
 }
 
+/** "Count down to this": one tap on, one tap off. Past plans cannot be turned on. */
+function CountdownToggle({ event, onChange, value }: { event: Pick<CalEvent, 'date' | 'end_date' | 'countdown'>; onChange: (on: boolean) => void; value?: boolean }) {
+  const on = value ?? event.countdown
+  const past = (event.end_date ?? event.date) < todayISO()
+  return (
+    <button
+      type="button"
+      className="cdtoggle"
+      aria-pressed={on}
+      disabled={past && !on}
+      title={past && !on ? 'This plan has passed' : undefined}
+      onClick={() => onChange(!on)}
+    >
+      <HourglassIcon />
+      {on ? 'Counting down' : 'Count down to this'}
+    </button>
+  )
+}
+
+function HourglassIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M6 2h12M6 22h12M7 2c0 6 5 7 5 10s-5 4-5 10M17 2c0 6-5 7-5 10s5 4 5 10" />
+    </svg>
+  )
+}
+
 function VisibilityPicker({ id, value, onChange, copy }: { id: string; value: Visibility; onChange: (v: Visibility) => void; copy: Copy }) {
   return (
     <div className="field" style={{ marginBottom: 0 }}>
@@ -205,6 +233,7 @@ function QuickAdd({ iso, people, copy }: { iso: string; people: Person[]; copy: 
   const [text, setText] = useState('')
   const [who, setWho] = useState<string>('')
   const [visibility, setVisibility] = useState<Visibility>(() => lastVisibility())
+  const [countdown, setCountdown] = useState(false)
   const [showNote, setShowNote] = useState(false)
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
@@ -222,9 +251,11 @@ function QuickAdd({ iso, people, copy }: { iso: string; people: Person[]; copy: 
       title: parsed.title.trim().slice(0, 140),
       note: note.trim() ? note.trim().slice(0, 2000) : null,
       visibility,
+      countdown: countdown && iso >= todayISO(),
     })
     setBusy(false)
     if (ok) {
+      setCountdown(false)
       rememberVisibility(visibility)
       setText('')
       setNote('')
@@ -262,6 +293,7 @@ function QuickAdd({ iso, people, copy }: { iso: string; people: Person[]; copy: 
         </select>
         {parsed.time && <span className="small muted">at {formatTime(parsed.time)}</span>}
         <VisibilityPicker id={`vis-${iso}`} value={visibility} onChange={setVisibility} copy={copy} />
+        <CountdownToggle event={{ date: iso, end_date: null, countdown }} value={countdown} onChange={setCountdown} />
         {!showNote && (
           <button type="button" className="link" onClick={() => setShowNote(true)}>
             Add a note
@@ -299,6 +331,7 @@ function PlanForm({
   const [endDate, setEndDate] = useState(initial.end_date ?? '')
   const [note, setNote] = useState(initial.note ?? '')
   const [visibility, setVisibility] = useState<Visibility>(initial.visibility)
+  const [countdown, setCountdown] = useState(initial.countdown)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   // Only the owner can change who sees a plan; legacy plans with no owner stay shared.
@@ -323,6 +356,7 @@ function PlanForm({
       title: title.trim().slice(0, 140),
       note: note.trim() ? note.trim().slice(0, 2000) : null,
       ...(canChangeVisibility ? { visibility } : {}),
+      countdown,
     })
     if (canChangeVisibility) rememberVisibility(visibility)
     setBusy(false)
@@ -360,6 +394,9 @@ function PlanForm({
           <VisibilityPicker id={`evis-${initial.id}`} value={visibility} onChange={setVisibility} copy={copy} />
         </div>
       )}
+      <div style={{ marginBottom: 10 }}>
+        <CountdownToggle event={{ date: initial.date, end_date: endDate || null, countdown }} value={countdown} onChange={setCountdown} />
+      </div>
       <div className="field">
         <label htmlFor={`n-${initial.id}`}>Note</label>
         <textarea id={`n-${initial.id}`} className="textarea" style={{ minHeight: 64 }} maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} />

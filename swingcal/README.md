@@ -133,6 +133,7 @@ src/
   lib/push.ts        Web Push permission and subscription in the browser
   lib/copy.ts        all audience wording keyed by household type
   lib/visibility.ts  what a viewer may see of a plan (tested)
+  lib/countdown.ts   time left wording, shifts to go, next roster change (tested)
   lib/supabase.ts    the one Supabase client, built from .env
   lib/api.ts         every query and RPC in one place
   lib/types.ts       row types
@@ -142,7 +143,7 @@ src/
   sw.ts              custom service worker: precache, offline shell, push notifications
   index.css          design tokens (light and dark) and all styling
 supabase/
-  migrations/        0001_init.sql, 0002_gratitude.sql, 0004_household_types.sql
+  migrations/        0001_init.sql, 0002_gratitude.sql, 0004_household_types.sql, 0005_countdowns.sql
   tests/             visibility_proof.sql (run in the SQL editor, rolls itself back)
   functions/         send-gratitude-reminders Edge Function
 ```
@@ -264,6 +265,31 @@ hide a shared one, then rolls everything back and prints
 The **who's home** strip above the month grid shows the next 14 days for
 every rostered person. It is on by default for housemates and off for couples
 and families; each user can toggle it in Settings (`cal_user_settings.show_whos_home`).
+
+## Countdowns
+
+Any plan can be counted down to (`cal_events.countdown`,
+`supabase/migrations/0005_countdowns.sql`). The toggle sits on the plan row,
+the edit form and quick add. Past plans cannot be turned on; a countdown whose
+date has passed simply drops off the strip and the flag is left alone.
+
+The strip above the month grid shows upcoming countdowns soonest first:
+title, person colour, time left ("Tomorrow", "9 days", "3 weeks 2 days",
+"4 months 1 week"), the exact day count, and "N shifts to go" when the viewer
+has a roster (day and night shifts between tomorrow and the day before, with
+overrides, leave excluded). A multi day plan counts to its start and then says
+"On now, day 2 of 5". Countdowns obey the plan's visibility, so a private
+plan's countdown is only ever shown to its owner and a busy plan's reads
+"Busy".
+
+With a roster and `cal_user_settings.show_roster_countdown` on (default), the
+first card is automatic: "Days off in N days" while on a swing, "Back to work
+in N days" while off. Leave counts as off. The toggle is in Settings.
+
+Countdown plans are fetched separately from the yearly window with no upper
+date limit and merged into the store, so a countdown can be years away.
+All counting uses local calendar dates, never timestamps
+(`src/lib/countdown.ts`, tested).
 
 ## Before selling
 

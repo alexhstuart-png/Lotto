@@ -5,6 +5,7 @@ import { visibleEvent, type VisibleEvent } from '../lib/visibility'
 import type { CalEvent, Person } from '../lib/types'
 import { householdCopy, saveMonthNote, showWhosHome, type AppState } from '../state/store'
 import { WhosHome } from './WhosHome'
+import { CountdownStrip } from './CountdownStrip'
 import { GratitudeCard } from './GratitudeCard'
 import { ShiftTag } from './ShiftTag'
 import { useAutosaveText } from './useAutosave'
@@ -74,6 +75,7 @@ export function MonthView({ state, year, month0, onMove, onOpenDay, gratitudeDat
   return (
     <div>
       {promptDate && <GratitudeCard date={promptDate} onWrite={() => onWriteGratitude(promptDate)} />}
+      <CountdownStrip state={state} onOpenDay={onOpenDay} />
       {showWhosHome(state) && <WhosHome state={state} onOpenDay={onOpenDay} />}
       <div className="month-head">
         <button type="button" className="btn btn-ghost btn-icon" onClick={prev} aria-label="Previous month">
@@ -134,7 +136,8 @@ export function MonthView({ state, year, month0, onMove, onOpenDay, gratitudeDat
                       {dayEvents.slice(0, MAX_CHIPS).map((e) => (
                         <span
                           key={e.id}
-                          className={`chip${e.busy ? ' busy' : ''}`}
+                          className={`chip${e.busy ? ' busy' : ''}${e.countdown ? ' cd' : ''}`}
+                          title={e.countdown ? 'Counting down' : undefined}
                           style={{ '--person': whoFor(e)?.color } as React.CSSProperties}
                         >
                           {e.title}

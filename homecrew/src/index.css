@@ -235,8 +235,8 @@ button { cursor: pointer; }
 .agenda li:first-child { border-top: 0; }
 .agenda .when { flex: 0 0 72px; font-size: 13px; color: var(--muted); font-weight: 600; }
 .agenda .what { flex: 1; min-width: 0; }
-.agenda .what .title { font-weight: 600; overflow-wrap: anywhere; }
-.agenda .what .meta { font-size: 13px; color: var(--muted); }
+.agenda .what .title { display: block; font-weight: 600; overflow-wrap: break-word; }
+.agenda .what .meta { display: block; font-size: 13px; color: var(--muted); overflow-wrap: break-word; }
 .agenda button { text-align: left; background: none; border: 0; padding: 0; width: 100%; display: flex; gap: 10px; color: inherit; }
 .who { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--muted); }
 .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--person, var(--accent)); display: inline-block; flex: 0 0 auto; }
@@ -286,8 +286,8 @@ button { cursor: pointer; }
 .plan .time { flex: 0 0 60px; font-size: 14px; color: var(--muted); font-weight: 600; padding-top: 2px; }
 .plan .time .until { display: block; font-size: 12px; font-weight: 500; }
 .plan .body { flex: 1 1 160px; min-width: 0; }
-.plan .title { font-weight: 600; overflow-wrap: anywhere; }
-.plan .note { font-size: 14px; color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; }
+.plan .title { font-weight: 600; overflow-wrap: break-word; }
+.plan .note { font-size: 14px; color: var(--muted); white-space: pre-wrap; overflow-wrap: break-word; }
 .plan .actions { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; margin-left: auto; }
 .span-hint { flex-basis: 100%; }
 .plan-form { background: var(--surface-2); border-radius: var(--radius-sm); padding: 10px; margin-top: 6px; }

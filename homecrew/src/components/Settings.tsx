@@ -259,13 +259,16 @@ function SubscriptionSettings({ state, onSubscribe }: { state: AppState; onSubsc
   const payerLine = owner ? 'You' : payer ? payer.name : household.billing_owner ? 'A member who is no longer in this calendar' : 'Nobody yet'
   const askLine = payer ? `Ask ${payer.name} to manage the subscription.` : 'Only the person who pays can manage the subscription.'
 
+  const complimentary = status === 'complimentary'
   const statusLine =
     a.kind === 'trial'
       ? `Free trial, ${a.daysLeft} ${a.daysLeft === 1 ? 'day' : 'days'} left`
       : a.kind === 'active'
-        ? status === 'trialing'
-          ? 'Subscribed, in the Stripe trial period'
-          : 'Subscribed'
+        ? complimentary
+          ? 'Included. This calendar never needs a subscription.'
+          : status === 'trialing'
+            ? 'Subscribed, in the Stripe trial period'
+            : 'Subscribed'
         : a.kind === 'grace'
           ? 'Payment failed, update your card'
           : status === 'past_due'
@@ -311,8 +314,8 @@ function SubscriptionSettings({ state, onSubscribe }: { state: AppState; onSubsc
           {owner ? 'Your last payment did not go through. Update your card to keep the calendar open.' : askLine}
         </p>
       )}
-      <p className="hint">One subscription covers everyone in your household.</p>
-      {hasSubscription ? (
+      {complimentary ? null : <p className="hint">One subscription covers everyone in your household.</p>}
+      {complimentary ? null : hasSubscription ? (
         owner ? (
           <button type="button" className="btn btn-block" onClick={() => void manage()} disabled={opening}>
             {opening ? 'Opening...' : 'Manage subscription'}

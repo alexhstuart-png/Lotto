@@ -5,6 +5,8 @@
 
 export type SubscriptionStatus =
   | 'trialing' | 'active' | 'past_due' | 'canceled' | 'unpaid' | 'incomplete' | 'incomplete_expired' | 'paused'
+  /** set by hand for households that never need to pay; never written by Stripe */
+  | 'complimentary'
 
 export interface BillingFields {
   trial_ends_at: string
@@ -31,13 +33,13 @@ function daysUntil(iso: string, now: Date): number {
 }
 
 /**
- * - active: a paid or Stripe trialing subscription
+ * - active: a paid or Stripe trialing subscription, or a complimentary household
  * - trial:  no active subscription, inside the 14 day trial
  * - grace:  last payment failed, within 7 days after the period end
  * - locked: none of the above; reads only
  */
 export function accessState(h: BillingFields, now: Date = new Date()): AccessState {
-  if (h.subscription_status === 'active' || h.subscription_status === 'trialing') {
+  if (h.subscription_status === 'active' || h.subscription_status === 'trialing' || h.subscription_status === 'complimentary') {
     return { kind: 'active', daysLeft: h.current_period_end ? daysUntil(h.current_period_end, now) : 0, canWrite: true }
   }
   if (now.getTime() < new Date(h.trial_ends_at).getTime()) {

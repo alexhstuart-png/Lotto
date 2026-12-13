@@ -403,6 +403,17 @@ One subscription per household, 14 day free trial, 7 day grace after a failed
 payment, then read only. Everything is built and tested in Stripe **test mode**
 first; the go live checklist is at the end.
 
+### Complimentary households
+
+A household you run yourself never needs to pay. Set
+`subscription_status = 'complimentary'` on its `cal_households` row by hand
+(`supabase/migrations/0009_complimentary.sql` adds the status to the check
+and to `cal_private.household_active()`). It counts as active for good: no
+trial banner, never read only, and the Subscription card in Settings says
+"Included" with no Subscribe button. Stripe never writes this status, and the
+webhook only touches households it knows by customer id, so the row is left
+alone.
+
 ### How it works
 
 - `supabase/migrations/0006_billing.sql` adds the billing columns to

@@ -26,6 +26,11 @@ describe('accessState', () => {
     expect(accessState({ ...expired, subscription_status: 'trialing', current_period_end: null }, now)).toMatchObject({ kind: 'active', canWrite: true })
   })
 
+  it('complimentary households are active for good, with no period end', () => {
+    const a = accessState({ ...base, trial_ends_at: '2026-01-01T00:00:00Z', subscription_status: 'complimentary', current_period_end: null }, now)
+    expect(a).toEqual({ kind: 'active', daysLeft: 0, canWrite: true })
+  })
+
   it('grace: past_due within 7 days of the period end', () => {
     const expired = { ...base, trial_ends_at: '2026-01-01T00:00:00Z', subscription_status: 'past_due' as const }
     expect(accessState({ ...expired, current_period_end: '2026-12-10T10:00:00Z' }, now)).toEqual({ kind: 'grace', daysLeft: 5, canWrite: true })

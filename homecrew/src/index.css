@@ -269,15 +269,16 @@ button { cursor: pointer; }
 .more { font-size: 10px; color: var(--muted); font-weight: 600; padding-right: 12px; }
 
 /* ---- Week view: four boxes across (Mon to Thu), then Fri, Sat and Sun ---- */
-.week-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
-.wcell { min-height: 170px; padding: 6px 5px 5px; font-size: 13px; gap: 4px; }
+.week-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+.wcell { min-height: 170px; padding: 5px 4px 5px; font-size: 13px; gap: 4px; }
 @media (min-width: 520px) { .wcell { min-height: 210px; padding: 8px; } }
 .wcell .daynum { font-size: 17px; }
 .wcell .daynum .dow { font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
 .wcell .tags { gap: 4px; }
-/* Chips may run to three lines here; there is room, and the time goes first. */
-.wcell .chip { white-space: normal; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; font-size: 12px; line-height: 16px; padding: 2px 5px; }
-.wcell .chip-time { font-weight: 700; }
+.wcell .chips { gap: 4px; }
+/* The whole title shows here, wrapping as it needs to, with the time on its own line above it. */
+.wcell .chip { display: block; white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; hyphens: auto; font-size: 12px; line-height: 15px; padding: 2px 3px 2px 4px; border-left-width: 3px; }
+.wcell .chip-time { display: block; font-size: 10.5px; font-weight: 700; line-height: 13px; color: var(--muted); }
 .wcell .wnote { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: auto; }
 
 /* ---- Agenda and notes ---- */

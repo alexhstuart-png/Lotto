@@ -77,7 +77,7 @@ export function WeekView({ state, weekStart, onWeek, onOpenDay }: Props) {
                 <div className="chips">
                   {plans.map((e) => (
                     <span key={e.id} className={`chip${e.busy ? ' busy' : ''}${e.countdown ? ' cd' : ''}`} style={{ '--person': whoFor(e)?.color } as React.CSSProperties}>
-                      {e.start_time ? <span className="chip-time">{describeTimes(e)} </span> : null}
+                      {e.start_time ? <span className="chip-time">{describeTimes(e)}</span> : null}
                       {e.title}
                     </span>
                   ))}

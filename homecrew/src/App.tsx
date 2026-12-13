@@ -14,17 +14,21 @@ import { Onboarding } from './components/Onboarding'
 import { Settings } from './components/Settings'
 import { Toasts } from './components/Toasts'
 import { YearView } from './components/YearView'
+import { WeekView } from './components/WeekView'
+import { mondayOf } from './lib/week'
+import { todayISO } from './lib/dates'
 import { checkDueSummary, effectiveSettings, ensureYearLoaded, markSummarySeen, myEntryOn, myGratitudeDates, refreshHousehold, shiftTypesOf, startStore, useAppState, waitForSubscription, type DueSummaryWithEntries } from './state/store'
 import { shiftCssVars } from './lib/shiftTypes'
 import { showToast } from './state/toast'
 
-type View = 'month' | 'year' | 'settings' | 'gratitude'
+type View = 'month' | 'week' | 'year' | 'settings' | 'gratitude'
 
 export default function App() {
   const state = useAppState((s) => s)
   const [view, setView] = useState<View>('month')
   const [year, setYear] = useState(() => new Date().getFullYear())
   const [month0, setMonth0] = useState(() => new Date().getMonth())
+  const [weekStart, setWeekStart] = useState(() => mondayOf(todayISO()))
   const [openDay, setOpenDay] = useState<string | null>(null)
   // Opened from a notification (/?gratitude=today): go straight to today's entry.
   const [writeDate, setWriteDate] = useState<string | null>(() => {
@@ -86,9 +90,11 @@ export default function App() {
   }, [state.household, state.settingsLoaded])
 
 
+  // The week view loads the year its Monday falls in; everything else uses the month view's year.
+  const wantYear = view === 'week' ? Number(weekStart.slice(0, 4)) : year
   useEffect(() => {
-    if (state.household) ensureYearLoaded(year)
-  }, [year, state.household, state.loadedYear])
+    if (state.household) ensureYearLoaded(wantYear)
+  }, [wantYear, state.household, state.loadedYear])
 
   // After Checkout the webhook can lag a few seconds: poll the household up to 20s.
   useEffect(() => {
@@ -177,7 +183,7 @@ export default function App() {
         </button>
       </header>
       <main className="main">
-        {(view === 'month' || view === 'settings') && <BillingBanner state={state} confirming={confirming} onSubscribe={() => setSubscribing(true)} />}
+        {(view === 'month' || view === 'week' || view === 'settings') && <BillingBanner state={state} confirming={confirming} onSubscribe={() => setSubscribing(true)} />}
         {view === 'month' && (
           <MonthView
             state={state}
@@ -191,6 +197,7 @@ export default function App() {
             paintRequest={paintRequest}
           />
         )}
+        {view === 'week' && <WeekView state={state} weekStart={weekStart} onWeek={setWeekStart} onOpenDay={setOpenDay} />}
         {view === 'gratitude' && <GratitudeScreen state={state} />}
         {view === 'year' && (
           <YearView
@@ -209,6 +216,10 @@ export default function App() {
         <button type="button" aria-current={view === 'month' ? 'page' : undefined} onClick={() => setView('month')}>
           <CalIcon />
           Month
+        </button>
+        <button type="button" aria-current={view === 'week' ? 'page' : undefined} onClick={() => setView('week')}>
+          <WeekIcon />
+          Week
         </button>
         <button type="button" aria-current={view === 'year' ? 'page' : undefined} onClick={() => setView('year')}>
           <YearIcon />
@@ -241,6 +252,14 @@ function CalIcon() {
     <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2">
       <rect x="3" y="5" width="18" height="16" rx="2" />
       <path d="M3 10h18M8 3v4M16 3v4" />
+    </svg>
+  )
+}
+function WeekIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2">
+      <rect x="3" y="5" width="18" height="16" rx="2" />
+      <path d="M3 10h18M8 3v4M16 3v4M7 15h4M13 15h4" />
     </svg>
   )
 }

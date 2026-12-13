@@ -352,6 +352,15 @@ plan over several days draws as one band in its person's colour across the
 month grid. The database checks that an end time has a start time and, on a
 single day, comes after it. Busy plans of other members include the end time.
 
+## Week view
+
+A Week tab sits between Month and Year: the seven days from Monday as a
+list, each with everyone's shift, the day's plans with their times, and the
+day note, tinted on the left by the first shift. Today is ringed. Previous,
+next and "This week" move the week; a tap opens the day sheet. The week
+loads the year its Monday falls in (`src/components/WeekView.tsx`; the
+Monday and label helpers in `src/lib/week.ts` are tested).
+
 ## Shift types
 
 Each household can tailor its shift types (`cal_households.shift_types`

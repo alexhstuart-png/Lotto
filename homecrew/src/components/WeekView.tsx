@@ -17,7 +17,7 @@ interface Props {
   onOpenDay: (iso: string) => void
 }
 
-/** One week as a calendar: five boxes across for Monday to Friday, then Saturday and Sunday. */
+/** One week as a calendar: four boxes across for Monday to Thursday, then Friday to Sunday. */
 export function WeekView({ state, weekStart, onWeek, onOpenDay }: Props) {
   const today = todayISO()
   const days = useMemo(() => Array.from({ length: 7 }, (_, i) => addDays(weekStart, i)), [weekStart])

@@ -354,8 +354,8 @@ single day, comes after it. Busy plans of other members include the end time.
 
 ## Week view
 
-A Week tab sits between Month and Year: the week as a calendar, five boxes
-across for Monday to Friday and Saturday and Sunday on the row below. Each
+A Week tab sits between Month and Year: the week as a calendar, four boxes
+across for Monday to Thursday and Friday to Sunday on the row below. Each
 box is a taller version of a month cell: the date and weekday, everyone's
 shift tag, every plan as a chip with its time first (two lines allowed),
 and the day note, tinted by the first shift and ringed on today. Previous,

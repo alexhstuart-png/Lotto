@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { describeRoster, isManualRoster, type Shift } from '../lib/roster'
 import { ALWAYS_ON, DEFAULT_SHIFT_TYPES, MAX_SHIFT_LABEL, SHIFT_COLORS, SHIFT_ORDER, type ShiftType } from '../lib/shiftTypes'
 import { ShiftTag } from './ShiftTag'
+import { applyTheme, readTheme, saveTheme, THEMES, type Theme } from '../lib/theme'
 import type { Person } from '../lib/types'
 import { COPY, HOUSEHOLD_TYPES } from '../lib/copy'
 import { pushBlockedReason, subscribeToPush, unsubscribeFromPush } from '../lib/push'
@@ -202,6 +203,8 @@ export function Settings({ state, onSubscribe, onStartPaint }: Props) {
           <input id="whoshome" type="checkbox" className="toggle" role="switch" checked={showWhosHome(state)} onChange={(e) => void updateSettings({ show_whos_home: e.target.checked })} />
         </div>
       </section>
+
+      <AppearanceSettings />
 
       <ShiftTypeSettings state={state} locked={locked} />
 
@@ -465,6 +468,28 @@ function SwatchPicker({ value, colors, label, locked, onPick }: { value: string;
 }
 
 /** Rename, recolour or switch off the household's shift types. */
+function AppearanceSettings() {
+  const [theme, setTheme] = useState<Theme>(() => readTheme())
+  const choose = (t: Theme) => {
+    setTheme(t)
+    saveTheme(t)
+    applyTheme(t)
+  }
+  return (
+    <section className="card" aria-labelledby="appearance-h">
+      <h2 id="appearance-h">Appearance</h2>
+      <p className="hint">Light is the default on every phone. Choose Dark, or let it follow the phone's own setting.</p>
+      <div className="seg" role="group" aria-label="Appearance">
+        {THEMES.map((t) => (
+          <button key={t.value} type="button" aria-pressed={theme === t.value} onClick={() => choose(t.value)}>
+            {t.label}
+          </button>
+        ))}
+      </div>
+    </section>
+  )
+}
+
 function ShiftTypeSettings({ state, locked }: { state: AppState; locked: boolean }) {
   const types = shiftTypesOf(state)
   const [drafts, setDrafts] = useState<Partial<Record<Shift, string>>>({})

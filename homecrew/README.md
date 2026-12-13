@@ -363,6 +363,15 @@ next and "This week" move the week; a tap opens the day sheet. The week
 loads the year its Monday falls in (`src/components/WeekView.tsx`; the
 Monday and label helpers in `src/lib/week.ts` are tested).
 
+## Appearance
+
+The calendar is light on every phone unless Settings says otherwise. The
+Appearance card offers Light (default), Dark and "Match phone"; the choice
+is kept on the device (`homecrew.theme` in localStorage), set on `<html>`
+as `data-theme` before the first paint by a short script in `index.html`,
+and the colour tokens in `src/index.css` follow it. `src/lib/theme.ts` holds
+the read, save and apply helpers and is tested.
+
 ## Shift types
 
 Each household can tailor its shift types (`cal_households.shift_types`

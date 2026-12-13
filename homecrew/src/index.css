@@ -1,4 +1,4 @@
-/* HomeCrew design tokens: light by default, dark via prefers-color-scheme. */
+/* HomeCrew design tokens: light unless Settings chooses dark or "match phone" (data-theme on <html>). */
 :root {
   --bg: #f6f7fb;
   --surface: #ffffff;
@@ -38,8 +38,40 @@
   color-scheme: light;
 }
 
+:root[data-theme="dark"] {
+  --bg: #0f141b;
+  --surface: #171e27;
+  --surface-2: #1f2834;
+  --surface-3: #283342;
+  --text: #e8edf3;
+  --muted: #97a3b3;
+  --line: #2d3947;
+  --accent: #6c9ae8;
+  --accent-soft: #1f2f49;
+  --accent-ink: #0b1220;
+  --danger: #ef7d72;
+  --danger-soft: #3a1f1c;
+  --focus: #8fb4f2;
+
+  --shift-d: #d9a233;
+  --shift-d-tint: #3a2f14;
+  --shift-d-ink: #ffe3a3;
+  --shift-n: #6b7ce6;
+  --shift-n-tint: #1f2546;
+  --shift-n-ink: #c9cffd;
+  --shift-o: #4fa96a;
+  --shift-o-tint: #16301f;
+  --shift-o-ink: #bfeccb;
+  --shift-l: #a97ccb;
+  --shift-l-tint: #2f1f3b;
+  --shift-l-ink: #e6cdf5;
+  --shift-e: #e0646e;
+  --shift-e-ink: #ffffff;
+  --shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+  color-scheme: dark;
+}
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root[data-theme="system"] {
     --bg: #0f141b;
     --surface: #171e27;
     --surface-2: #1f2834;

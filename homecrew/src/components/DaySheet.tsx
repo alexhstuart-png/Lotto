@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState, type FormEvent } from 'react'
-import { addDays, formatTime, longDate, parseTimesFromText, shortDate, todayISO } from '../lib/dates'
+import { addDays, longDate, parseTimesFromText, todayISO } from '../lib/dates'
 import type { Copy } from '../lib/copy'
-import { describeSpan, endTimeInvalid, type Span } from '../lib/duration'
+import { describeSpan, durationLabel, endTimeInvalid, type Span } from '../lib/duration'
 import { effectiveShift, isManualRoster, rosterShift, type Shift } from '../lib/roster'
 import { enabledShifts, shiftLabel, type ShiftTypes } from '../lib/shiftTypes'
 import { isVisibility, lastVisibility, rememberVisibility, visibleEvent, VISIBILITY_LABEL, type VisibleEvent, type Visibility } from '../lib/visibility'
@@ -30,6 +30,7 @@ export function DaySheet({ state, iso, onClose }: Props) {
   const copy = householdCopy(state)
   const [editing, setEditing] = useState<string | null>(null)
   const [writing, setWriting] = useState(false)
+  const [adding, setAdding] = useState(false)
   const mine = myEntryOn(state, iso)
   const shared = sharedEntriesOn(state, iso)
   const peopleByUser = useMemo(() => new Map(state.people.filter((p) => p.user_id).map((p) => [p.user_id as string, p])), [state.people])
@@ -44,81 +45,75 @@ export function DaySheet({ state, iso, onClose }: Props) {
           Read only. {LOCKED_MESSAGE}.
         </p>
       )}
-      <section aria-labelledby="shifts-h">
-        <h3 id="shifts-h" className="label">
-          Shifts
-        </h3>
-        {state.people.length === 0 && <p className="hint">{copy.noPeople}</p>}
+      {/* The day as a list, like a diary page: every shift, plan and the
+          note on its own row. A tap on a row opens its editor; nothing is
+          editable until then. */}
+      <ul className="daylist" aria-label={`What is on ${longDate(iso)}`}>
+        {state.people.length === 0 && <li className="drow hint">{copy.noPeople}</li>}
         {state.people.map((p) => (
           <PersonShiftRow key={p.id} person={p} iso={iso} overrides={overrides} locked={locked} types={types} />
         ))}
-      </section>
+        {events.map((e) => (
+          <li className={`drow plan${e.editable ? '' : ' readonly'}`} key={e.id}>
+            {editing === e.id ? (
+              <PlanForm
+                people={state.people}
+                copy={copy}
+                initial={e}
+                onCancel={() => setEditing(null)}
+                viewer={viewerId}
+                onDelete={async () => {
+                  await removeEvent(e.id)
+                  setEditing(null)
+                }}
+                onSave={async (input) => {
+                  await editEvent(e.id, input)
+                  setEditing(null)
+                }}
+              />
+            ) : (
+              <button
+                type="button"
+                className="drow-btn"
+                onClick={() => setEditing(e.id)}
+                disabled={!e.editable || locked}
+                title={locked ? LOCKED_MESSAGE : undefined}
+                aria-label={`${e.title}, ${describeSpan(e)}${e.editable && !locked ? '. Tap to edit' : ''}`}
+              >
+                <span
+                  className="dot big"
+                  style={{ '--person': ((e.person_id && peopleById.get(e.person_id)?.color) || (e.owner_id && peopleByUser.get(e.owner_id)?.color)) || 'var(--muted)' } as React.CSSProperties}
+                  aria-hidden="true"
+                />
+                <span className="dmain">
+                  <span className={`dtitle${e.busy ? ' busy-label' : ''}`}>
+                    {e.countdown && <HourglassIcon />}
+                    {e.title}
+                  </span>
+                  <span className="dsub">
+                    {describeSpan(e)}
+                    {' · '}
+                    {e.person_id ? peopleById.get(e.person_id)?.name ?? 'Someone' : e.owner_id && e.busy ? peopleByUser.get(e.owner_id)?.name ?? copy.otherPerson : 'Everyone'}
+                    {!e.busy && e.visibility !== 'shared' ? ` · ${VISIBILITY_LABEL[e.visibility]}` : ''}
+                  </span>
+                  {e.note && <span className="dnote">{e.note}</span>}
+                </span>
+                <span className="dright">{durationLabel(e)}</span>
+                {e.editable && !locked && <Chevron />}
+              </button>
+            )}
+          </li>
+        ))}
+        <DayNote iso={iso} remote={state.dayNotes[iso] ?? ''} locked={locked} />
+      </ul>
 
-      <section className="section" aria-labelledby="plans-h">
-        <h3 id="plans-h" className="label">
-          Plans
-        </h3>
-        {events.length === 0 && <p className="hint">No plans yet for this day.</p>}
-        {events.map((e) =>
-          editing === e.id ? (
-            <PlanForm
-              key={e.id}
-              people={state.people}
-              copy={copy}
-              initial={e}
-              onCancel={() => setEditing(null)}
-              viewer={viewerId}
-              onSave={async (input) => {
-                await editEvent(e.id, input)
-                setEditing(null)
-              }}
-            />
-          ) : (
-            <div className="plan" key={e.id}>
-              <div className="time">
-                {e.start_time ? formatTime(e.start_time) : 'All day'}
-                {e.end_time && <span className="until">to {formatTime(e.end_time)}</span>}
-              </div>
-              <div className="body">
-                <div className={`title${e.busy ? ' busy-label' : ''}`}>{e.title}</div>
-                <div className="who">
-                  <span
-                    className="dot"
-                    style={{ '--person': ((e.person_id && peopleById.get(e.person_id)?.color) || (e.owner_id && peopleByUser.get(e.owner_id)?.color)) || 'var(--muted)' } as React.CSSProperties}
-                    aria-hidden="true"
-                  />
-                  {e.person_id ? peopleById.get(e.person_id)?.name ?? 'Someone' : e.owner_id && e.busy ? peopleByUser.get(e.owner_id)?.name ?? copy.otherPerson : 'Everyone'}
-                  {e.end_date && e.end_date !== e.date ? ` · ${shortDate(e.date)} to ${shortDate(e.end_date)}` : ''}
-                  {!e.busy && e.visibility !== 'shared' ? ` · ${VISIBILITY_LABEL[e.visibility]}` : ''}
-                </div>
-                {e.note && <div className="note">{e.note}</div>}
-              </div>
-              {e.editable && (
-              <div className="actions">
-                <CountdownToggle event={e} onChange={(on) => void editEvent(e.id, { countdown: on })} locked={locked} />
-                <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEditing(e.id)} aria-label={`Edit ${e.title}`} disabled={locked} title={locked ? LOCKED_MESSAGE : undefined}>
-                  Edit
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-sm"
-                  style={{ color: 'var(--danger)' }}
-                  onClick={() => void removeEvent(e.id)}
-                  aria-label={`Delete ${e.title}`}
-                  disabled={locked}
-                  title={locked ? LOCKED_MESSAGE : undefined}
-                >
-                  Delete
-                </button>
-              </div>
-              )}
-            </div>
-          ),
-        )}
-        <QuickAdd iso={iso} people={state.people} copy={copy} locked={locked} />
-      </section>
-
-      <DayNote iso={iso} remote={state.dayNotes[iso] ?? ''} locked={locked} />
+      {adding ? (
+        <QuickAdd iso={iso} people={state.people} copy={copy} locked={locked} onDone={() => setAdding(false)} />
+      ) : (
+        <button type="button" className="btn dadd" onClick={() => setAdding(true)} disabled={locked} title={locked ? LOCKED_MESSAGE : undefined}>
+          <span aria-hidden="true">+</span> Add a plan
+        </button>
+      )}
 
       <section className="section" aria-labelledby="grat-h">
         <h3 id="grat-h" className="label">
@@ -161,70 +156,80 @@ export function DaySheet({ state, iso, onClose }: Props) {
 }
 
 function PersonShiftRow({ person, iso, overrides, locked, types }: { person: Person; iso: string; overrides: Map<string, Shift>; locked: boolean; types: ShiftTypes }) {
+  const [open, setOpen] = useState(false)
   const current = effectiveShift(person, iso, overrides)
   const choices = enabledShifts(types)
   const fromRoster = person.roster ? rosterShift(person.roster, iso) : null
   const isOverridden = overrides.has(`${person.id}|${iso}`)
   const manual = isManualRoster(person.roster)
-  if (manual) {
-    // No pattern: the stored row is simply the shift. Off means no shift at all.
-    return (
-      <div className="person-shift">
-        <span className="name">
-          <span className="dot" style={{ '--person': person.color } as React.CSSProperties} aria-hidden="true" />
-          {person.name}
-          {current && <ShiftTag shift={current} large />}
-        </span>
-        <div className="seg" role="group" aria-label={`${person.name}'s shift`} title={locked ? LOCKED_MESSAGE : undefined}>
-          {choices.filter((s) => s !== 'O').map((s) => (
-            <button key={s} type="button" disabled={locked} aria-pressed={current === s} onClick={() => void setShiftOverride(person.id, iso, current === s ? null : s)}>
-              {shiftLabel(types, s)}
-            </button>
-          ))}
-          <button type="button" disabled={locked} aria-pressed={current === null || current === 'O'} onClick={() => void setShiftOverride(person.id, iso, null)}>
-            {shiftLabel(types, 'O')}
-          </button>
-        </div>
-      </div>
-    )
-  }
+  const status = manual ? (current ? shiftLabel(types, current) : shiftLabel(types, 'O')) : current ? shiftLabel(types, current) : 'No shift set'
+  const source = manual ? '' : isOverridden ? ' · changed by hand' : person.roster ? ' · from the roster' : ''
   return (
-    <div className="person-shift">
-      <span className="name">
-        <span className="dot" style={{ '--person': person.color } as React.CSSProperties} aria-hidden="true" />
-        {person.name}
-        {current && <ShiftTag shift={current} large />}
-      </span>
-      <div className="seg" role="group" aria-label={`${person.name}'s shift`} title={locked ? LOCKED_MESSAGE : undefined}>
-        {person.roster && (
-          <button
-            type="button"
-            disabled={locked}
-            aria-pressed={!isOverridden}
-            onClick={() => void setShiftOverride(person.id, iso, null)}
-            title={fromRoster ? `Roster says ${shiftLabel(types, fromRoster)}` : undefined}
-          >
-            Roster
-          </button>
-        )}
-        {choices.map((s) => (
-          <button
-            key={s}
-            type="button"
-            disabled={locked}
-            aria-pressed={isOverridden && current === s}
-            onClick={() => void setShiftOverride(person.id, iso, s)}
-          >
-            {shiftLabel(types, s)}
-          </button>
-        ))}
-        {!person.roster && isOverridden && (
-          <button type="button" aria-pressed={false} disabled={locked} onClick={() => void setShiftOverride(person.id, iso, null)}>
-            Clear
-          </button>
-        )}
-      </div>
-    </div>
+    <li className="drow shift">
+      <button type="button" className="drow-btn" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-label={`${person.name}: ${status}. Tap to change`}>
+        {current ? <ShiftTag shift={current} large /> : <span className="tag-empty" aria-hidden="true" />}
+        <span className="dmain">
+          <span className="dtitle">
+            <span className="dot" style={{ '--person': person.color } as React.CSSProperties} aria-hidden="true" />
+            {person.name}
+          </span>
+          <span className="dsub">
+            {status}
+            {source}
+          </span>
+        </span>
+        <Chevron down={open} />
+      </button>
+      {open && (
+        <div className="dedit">
+          {manual ? (
+            // No pattern: the stored row is simply the shift. Off means no shift at all.
+            <div className="seg" role="group" aria-label={`${person.name}'s shift`} title={locked ? LOCKED_MESSAGE : undefined}>
+              {choices.filter((s) => s !== 'O').map((s) => (
+                <button key={s} type="button" disabled={locked} aria-pressed={current === s} onClick={() => void setShiftOverride(person.id, iso, current === s ? null : s)}>
+                  {shiftLabel(types, s)}
+                </button>
+              ))}
+              <button type="button" disabled={locked} aria-pressed={current === null || current === 'O'} onClick={() => void setShiftOverride(person.id, iso, null)}>
+                {shiftLabel(types, 'O')}
+              </button>
+            </div>
+          ) : (
+            <div className="seg" role="group" aria-label={`${person.name}'s shift`} title={locked ? LOCKED_MESSAGE : undefined}>
+              {person.roster && (
+                <button
+                  type="button"
+                  disabled={locked}
+                  aria-pressed={!isOverridden}
+                  onClick={() => void setShiftOverride(person.id, iso, null)}
+                  title={fromRoster ? `Roster says ${shiftLabel(types, fromRoster)}` : undefined}
+                >
+                  Roster
+                </button>
+              )}
+              {choices.map((s) => (
+                <button key={s} type="button" disabled={locked} aria-pressed={isOverridden && current === s} onClick={() => void setShiftOverride(person.id, iso, s)}>
+                  {shiftLabel(types, s)}
+                </button>
+              ))}
+              {!person.roster && isOverridden && (
+                <button type="button" aria-pressed={false} disabled={locked} onClick={() => void setShiftOverride(person.id, iso, null)}>
+                  Clear
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+    </li>
+  )
+}
+
+function Chevron({ down = false }: { down?: boolean }) {
+  return (
+    <svg className={`drow-chev${down ? ' down' : ''}`} width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M9 6l6 6-6 6" />
+    </svg>
   )
 }
 
@@ -269,7 +274,7 @@ function VisibilityPicker({ id, value, onChange, copy }: { id: string; value: Vi
   )
 }
 
-function QuickAdd({ iso, people, copy, locked }: { iso: string; people: Person[]; copy: Copy; locked: boolean }) {
+function QuickAdd({ iso, people, copy, locked, onDone }: { iso: string; people: Person[]; copy: Copy; locked: boolean; onDone: () => void }) {
   const [text, setText] = useState('')
   const [who, setWho] = useState<string>('')
   const [visibility, setVisibility] = useState<Visibility>(() => lastVisibility())
@@ -315,6 +320,7 @@ function QuickAdd({ iso, people, copy, locked }: { iso: string; people: Person[]
       setShowNote(false)
       setStartTime('')
       setEndTime('')
+      onDone()
     }
   }
 
@@ -332,6 +338,9 @@ function QuickAdd({ iso, people, copy, locked }: { iso: string; people: Person[]
           title={locked ? LOCKED_MESSAGE : undefined}
           data-autofocus={locked ? undefined : true}
         />
+        <button type="button" className="btn" onClick={onDone} disabled={busy}>
+          Cancel
+        </button>
         <button type="submit" className="btn btn-primary" disabled={locked || !parsed.title.trim() || busy} title={locked ? LOCKED_MESSAGE : undefined}>
           Add
         </button>
@@ -384,6 +393,7 @@ function PlanForm({
   viewer,
   onSave,
   onCancel,
+  onDelete,
 }: {
   people: Person[]
   copy: Copy
@@ -391,6 +401,7 @@ function PlanForm({
   viewer: string | null
   onSave: (input: Partial<EventInput>) => Promise<void>
   onCancel: () => void
+  onDelete: () => Promise<void>
 }) {
   const [title, setTitle] = useState(initial.title)
   const [time, setTime] = useState(initial.start_time ?? '')
@@ -492,6 +503,19 @@ function PlanForm({
         <button type="button" className="btn" onClick={onCancel} disabled={busy}>
           Cancel
         </button>
+        <button
+          type="button"
+          className="btn"
+          style={{ color: 'var(--danger)' }}
+          aria-label={`Delete ${initial.title}`}
+          disabled={busy}
+          onClick={() => {
+            setBusy(true)
+            void onDelete()
+          }}
+        >
+          Delete
+        </button>
         <button type="submit" className="btn btn-primary grow" disabled={busy}>
           Save
         </button>
@@ -503,26 +527,47 @@ function PlanForm({
 function DayNote({ iso, remote, locked }: { iso: string; remote: string; locked: boolean }) {
   const save = useCallback((v: string) => saveDayNote(iso, v), [iso])
   const { text, onChange, flush, status } = useAutosaveText(remote, save)
+  const [open, setOpen] = useState(false)
   return (
-    <section className="section" aria-labelledby="dnote-h">
-      <h3 id="dnote-h" className="label">
-        Day note
-      </h3>
-      <textarea
-        className="textarea"
-        aria-label="Day note"
-        placeholder={locked ? LOCKED_MESSAGE : 'Anything to remember about this day'}
-        maxLength={4000}
-        value={text}
-        readOnly={locked}
-        aria-readonly={locked || undefined}
-        title={locked ? LOCKED_MESSAGE : undefined}
-        onChange={(e) => onChange(e.target.value)}
-        onBlur={() => void flush()}
-      />
-      <div className="saving" aria-live="polite">
-        {status === 'saving' ? 'Saving...' : status === 'saved' ? 'Saved' : ''}
-      </div>
-    </section>
+    <li className="drow note">
+      <button type="button" className="drow-btn" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-label={text.trim() ? `Day note: ${text.trim()}. Tap to edit` : 'Add a note for this day'}>
+        <NoteIcon />
+        <span className="dmain">
+          <span className="dtitle">Note</span>
+          <span className="dsub">{text.trim() || (locked ? LOCKED_MESSAGE : 'Anything to remember about this day')}</span>
+        </span>
+        <Chevron down={open} />
+      </button>
+      {open && (
+        <div className="dedit">
+          <textarea
+            className="textarea"
+            aria-label="Day note"
+            placeholder={locked ? LOCKED_MESSAGE : 'Anything to remember about this day'}
+            maxLength={4000}
+            value={text}
+            readOnly={locked}
+            aria-readonly={locked || undefined}
+            title={locked ? LOCKED_MESSAGE : undefined}
+            onChange={(e) => onChange(e.target.value)}
+            onBlur={() => void flush()}
+            data-autofocus
+          />
+          <div className="saving" aria-live="polite">
+            {status === 'saving' ? 'Saving...' : status === 'saved' ? 'Saved' : ''}
+          </div>
+        </div>
+      )}
+    </li>
+  )
+}
+
+function NoteIcon() {
+  return (
+    <span className="tag-icon" aria-hidden="true">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M4 4h12l4 4v12H4z M8 12h8M8 16h5" />
+      </svg>
+    </span>
   )
 }

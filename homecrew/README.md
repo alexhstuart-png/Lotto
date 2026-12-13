@@ -344,18 +344,34 @@ A plan can carry a start and an end time (`cal_events.end_time`,
   plan runs overnight, so it gets the next day as its end date.
 - The edit form has Starts, Ends and Ends on (for trips and leave).
 - `src/lib/duration.ts` holds the span helpers: `endTimeInvalid`,
-  `describeSpan` and `describeTimes`.
+  `describeSpan`, `describeTimes` and `durationLabel` ("8h", "1h 30m",
+  "3 days").
 
-The day sheet shows "6pm" over "to 8pm", every agenda row carries a time line
+Every day sheet row shows its span ("6pm to 8pm") and how long it runs at
+the right edge, every agenda row carries a time line
 ("7:30am to 2:30pm", "6pm" or "All day") above its title, and a
 plan over several days draws as one band in its person's colour across the
 month grid. The database checks that an end time has a start time and, on a
 single day, comes after it. Busy plans of other members include the end time.
 
+## Day sheet
+
+A tap on a day opens the day as a list, one row each: every person's
+shift (tag, name, Day or Night or Off, and whether it came from the roster
+or was changed by hand), every plan (person dot, title, span and who, with
+the length at the right), and the day note. Nothing on the sheet is
+editable until a row is tapped: a shift row drops down its chooser, a plan
+row turns into the edit form (which also holds Delete and the countdown
+switch), and the note row drops down its text box. "Add a plan" at the
+bottom opens the quick add form, which closes again after the plan is
+saved. Plans another person marked busy only have no chevron and do not
+open (`src/components/DaySheet.tsx`).
+
 ## Week view
 
-A Week tab sits between Month and Year: the week as a calendar, four boxes
-across for Monday to Thursday and Friday to Sunday on the row below. Each
+A Week tab sits between Month and Year: the week as a calendar, three
+square boxes across (Monday to Wednesday, Thursday to Saturday) and Sunday
+on a row of its own. Each
 box is a taller version of a month cell: the date and weekday, everyone's
 shift tag, every plan as a chip with its time first (two lines allowed),
 and the day note, tinted by the first shift and ringed on today. Previous,

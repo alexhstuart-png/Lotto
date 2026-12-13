@@ -268,18 +268,19 @@ button { cursor: pointer; }
 .chip.span-mid, .chip.span-end { border-top-left-radius: 0; border-bottom-left-radius: 0; border-left-color: transparent; }
 .more { font-size: 10px; color: var(--muted); font-weight: 600; padding-right: 12px; }
 
-/* ---- Week view: four boxes across (Mon to Thu), then Fri, Sat and Sun ---- */
-.week-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
-.wcell { min-height: 170px; padding: 5px 4px 5px; font-size: 13px; gap: 4px; }
-@media (min-width: 520px) { .wcell { min-height: 210px; padding: 8px; } }
-.wcell .daynum { font-size: 17px; }
-.wcell .daynum .dow { font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+/* ---- Week view: three boxes across (Mon to Wed, Thu to Sat), then Sunday ---- */
+.week-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+/* Square-ish: the minimum height follows the box width, and a busy day may grow taller. */
+.wcell { min-height: min(calc((100vw - 32px) / 3), 300px); padding: 6px 6px 6px; font-size: 14px; gap: 5px; }
+@media (min-width: 700px) { .wcell { min-height: 200px; padding: 8px; } }
+.wcell .daynum { font-size: 18px; }
+.wcell .daynum .dow { font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
 .wcell .tags { gap: 4px; }
 .wcell .chips { gap: 4px; }
 /* The whole title shows here, wrapping as it needs to, with the time on its own line above it. */
-.wcell .chip { display: block; white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; hyphens: auto; font-size: 12px; line-height: 15px; padding: 2px 3px 2px 4px; border-left-width: 3px; }
-.wcell .chip-time { display: block; font-size: 10.5px; font-weight: 700; line-height: 13px; color: var(--muted); }
-.wcell .wnote { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: auto; }
+.wcell .chip { display: block; white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: break-word; font-size: 13px; line-height: 16px; padding: 3px 4px 3px 5px; border-left-width: 3px; }
+.wcell .chip-time { display: block; font-size: 11px; font-weight: 700; line-height: 13px; color: var(--muted); }
+.wcell .wnote { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: auto; }
 
 /* ---- Agenda and notes ---- */
 .section { margin-top: 16px; }
@@ -332,19 +333,29 @@ button { cursor: pointer; }
 .sheet-head h2 { margin: 0; font-size: 18px; }
 .grabber { width: 40px; height: 4px; border-radius: 2px; background: var(--line); margin: 4px auto 6px; }
 
-/* ---- Day sheet ---- */
-.person-shift { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 0; border-top: 1px solid var(--line); }
-.person-shift:first-child { border-top: 0; }
-.person-shift .name { font-weight: 600; min-width: 80px; display: inline-flex; align-items: center; gap: 6px; }
-/* Time, body and actions. On a phone the actions wrap onto their own line
-   under the text instead of squeezing the title to one letter per line. */
-.plan { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: flex-start; padding: 10px 0; border-top: 1px solid var(--line); }
-.plan .time { flex: 0 0 60px; font-size: 14px; color: var(--muted); font-weight: 600; padding-top: 2px; }
-.plan .time .until { display: block; font-size: 12px; font-weight: 500; }
-.plan .body { flex: 1 1 160px; min-width: 0; }
-.plan .title { font-weight: 600; overflow-wrap: break-word; }
-.plan .note { font-size: 14px; color: var(--muted); white-space: pre-wrap; overflow-wrap: break-word; }
-.plan .actions { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; margin-left: auto; }
+/* ---- Day sheet: a list of rows, tap a row to edit it ---- */
+.daylist { list-style: none; margin: 0; padding: 0; }
+.drow { border-top: 1px solid var(--line); }
+.drow:first-child { border-top: 0; }
+.drow.hint { padding: 10px 0; }
+.drow-btn { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 56px; padding: 8px 2px; background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; border-radius: var(--radius-sm); }
+.drow-btn:disabled { cursor: default; opacity: 1; }
+.drow-btn:not(:disabled):active { background: var(--surface-2); }
+.drow .dmain { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.drow .dtitle { font-weight: 600; font-size: 16px; overflow-wrap: break-word; display: flex; align-items: center; gap: 6px; }
+.drow .dtitle svg { flex: 0 0 auto; color: var(--accent); }
+.drow .dsub { font-size: 13px; color: var(--muted); overflow-wrap: break-word; }
+.drow .dnote { font-size: 13px; color: var(--muted); white-space: pre-wrap; overflow-wrap: break-word; }
+.drow .dright { flex: 0 0 auto; font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.drow-chev { flex: 0 0 auto; color: var(--muted); transition: transform 0.15s; }
+.drow-chev.down { transform: rotate(90deg); }
+.drow .dot.big { width: 14px; height: 14px; margin: 0 7px; }
+.tag-empty, .tag-icon { width: 28px; height: 28px; border-radius: 8px; border: 1px dashed var(--line); flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; color: var(--muted); }
+.tag-icon { border-style: solid; background: var(--surface-2); }
+.drow .dedit { padding: 0 2px 12px 2px; }
+.drow .dedit .textarea { min-height: 72px; }
+.dadd { width: 100%; justify-content: center; margin-top: 10px; }
+.dadd span { font-size: 20px; line-height: 1; margin-right: 6px; }
 .span-hint { flex-basis: 100%; }
 .plan-form { background: var(--surface-2); border-radius: var(--radius-sm); padding: 10px; margin-top: 6px; }
 .plan-form .field { margin-bottom: 10px; }

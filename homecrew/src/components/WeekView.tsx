@@ -17,7 +17,7 @@ interface Props {
   onOpenDay: (iso: string) => void
 }
 
-/** One week as a list of days: shifts, plans and the day note, one tap opens the day. */
+/** One week as a calendar: five boxes across for Monday to Friday, then Saturday and Sunday. */
 export function WeekView({ state, weekStart, onWeek, onOpenDay }: Props) {
   const today = todayISO()
   const days = useMemo(() => Array.from({ length: 7 }, (_, i) => addDays(weekStart, i)), [weekStart])
@@ -42,7 +42,7 @@ export function WeekView({ state, weekStart, onWeek, onOpenDay }: Props) {
           <Chevron dir="right" />
         </button>
       </div>
-      <ol className="week" aria-label="Days this week">
+      <div className="week-grid" role="grid" aria-label="Days this week">
         {days.map((iso) => {
           const d = parseISO(iso)
           const shifts = state.people
@@ -53,46 +53,41 @@ export function WeekView({ state, weekStart, onWeek, onOpenDay }: Props) {
             .filter((e): e is CalEvent & VisibleEvent => e !== null)
           const note = state.dayNotes[iso] ?? ''
           const tint = shifts[0]?.shift
-          const empty = shifts.length === 0 && plans.length === 0 && !note
           return (
-            <li key={iso} className={`${iso === today ? 'today' : ''}${tint ? ` tint-${tint}` : ''}`}>
-              <button type="button" onClick={() => onOpenDay(iso)} aria-label={`Open ${longDate(iso)}`}>
-                <span className="wday" aria-hidden="true">
-                  <span className="dn">{WEEKDAYS_MON[weekdayMon(iso)]}</span>
-                  <span className="num">{d.getDate()}</span>
-                </span>
-                <span className="wbody">
-                  {shifts.length > 0 && (
-                    <span className="wshifts">
-                      {shifts.map(({ person, shift }) => (
-                        <span key={person.id} className="who">
-                          <ShiftTag shift={shift} color={person.color} personName={person.name} large />
-                          {person.name}
-                        </span>
-                      ))}
+            <button
+              type="button"
+              role="gridcell"
+              key={iso}
+              className={`cell wcell${iso === today ? ' today' : ''}${tint ? ` tint-${tint}` : ''}`}
+              onClick={() => onOpenDay(iso)}
+              aria-label={`${longDate(iso)}${plans.length ? `, ${plans.length} plan${plans.length === 1 ? '' : 's'}` : ''}${note ? ', has a note' : ''}`}
+            >
+              <div className="daynum">
+                <span>{d.getDate()}</span>
+                <span className="dow">{WEEKDAYS_MON[weekdayMon(iso)]}</span>
+              </div>
+              {shifts.length > 0 && (
+                <div className="tags">
+                  {shifts.map(({ person, shift }) => (
+                    <ShiftTag key={person.id} shift={shift} color={person.color} personName={person.name} />
+                  ))}
+                </div>
+              )}
+              {plans.length > 0 && (
+                <div className="chips">
+                  {plans.map((e) => (
+                    <span key={e.id} className={`chip${e.busy ? ' busy' : ''}${e.countdown ? ' cd' : ''}`} style={{ '--person': whoFor(e)?.color } as React.CSSProperties}>
+                      {e.start_time ? <span className="chip-time">{describeTimes(e)} </span> : null}
+                      {e.title}
                     </span>
-                  )}
-                  {plans.map((e) => {
-                    const person = whoFor(e)
-                    return (
-                      <span key={e.id} className="wplan">
-                        <span className="wtime">{describeTimes(e)}</span>
-                        <span className={`wtitle${e.busy ? ' busy-label' : ''}`}>{e.title}</span>
-                        <span className="who">
-                          <span className="dot" style={{ '--person': person?.color ?? 'var(--muted)' } as React.CSSProperties} aria-hidden="true" />
-                          {person ? person.name : 'Everyone'}
-                        </span>
-                      </span>
-                    )
-                  })}
-                  {note && <span className="wnote">{note}</span>}
-                  {empty && <span className="wempty">Nothing on</span>}
-                </span>
-              </button>
-            </li>
+                  ))}
+                </div>
+              )}
+              {note && <div className="wnote">{note}</div>}
+            </button>
           )
         })}
-      </ol>
+      </div>
     </div>
   )
 }

@@ -354,9 +354,11 @@ single day, comes after it. Busy plans of other members include the end time.
 
 ## Week view
 
-A Week tab sits between Month and Year: the seven days from Monday as a
-list, each with everyone's shift, the day's plans with their times, and the
-day note, tinted on the left by the first shift. Today is ringed. Previous,
+A Week tab sits between Month and Year: the week as a calendar, five boxes
+across for Monday to Friday and Saturday and Sunday on the row below. Each
+box is a taller version of a month cell: the date and weekday, everyone's
+shift tag, every plan as a chip with its time first (two lines allowed),
+and the day note, tinted by the first shift and ringed on today. Previous,
 next and "This week" move the week; a tap opens the day sheet. The week
 loads the year its Monday falls in (`src/components/WeekView.tsx`; the
 Monday and label helpers in `src/lib/week.ts` are tested).

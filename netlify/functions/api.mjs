@@ -443,6 +443,22 @@ async function adminSaveTicket(session, req) {
   if (!draw) return err('Draw not found', 404);
 
   let ticket = must(await supabase().from(T('tickets')).select('*').eq('draw_id', drawId).maybeSingle());
+  // A draw that already has results is LAST week's. Typing this week's
+  // numbers into it (instead of creating the next draw) rewrites history:
+  // the new lines get matched against old results and last week's winnings
+  // rows end up on the wrong games. Only allow it with an explicit confirm.
+  if (ticket) {
+    const existingResult = must(
+      await supabase().from(T('results')).select('id').eq('draw_id', drawId).maybeSingle()
+    );
+    if (existingResult && body.rewrite_history !== true) {
+      return json({
+        error: `The ${draw.draw_date} draw already has results — that's last week's ticket. For this week, create the next draw first. Only confirm a rewrite if you are correcting last week's numbers.`,
+        code: 'draw_has_results',
+        draw_date: draw.draw_date,
+      }, 409);
+    }
+  }
   const editingPublished = ticket && ticket.status === 'published';
   let previousGames = null;
   if (ticket) {

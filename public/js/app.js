@@ -54,6 +54,14 @@
     return d.toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
   };
 
+  /** ISO date of the next Thursday on or after today (draws are Thursdays). */
+  const nextThursdayIso = (from = new Date()) => {
+    const d = new Date(from.getFullYear(), from.getMonth(), from.getDate());
+    d.setDate(d.getDate() + ((4 - d.getDay() + 7) % 7));
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  };
+
   async function api(path, opts = {}) {
     const res = await fetch('/api' + path, {
       headers: { 'Content-Type': 'application/json' },
@@ -68,7 +76,11 @@
       route('#/login');
       throw new Error('Not authenticated');
     }
-    if (!res.ok) throw new Error(data.error || 'Request failed');
+    if (!res.ok) {
+      const e = new Error(data.error || 'Request failed');
+      e.code = data.code || null;
+      throw e;
+    }
     return data;
   }
 
@@ -1168,14 +1180,15 @@ ${section('members', 'Members', `
       `)}
 ${section('ticket', 'Draw &amp; Ticket', `
         <div class="card">
-          <label>New draw date (a Thursday)</label>
-          <input id="ndDate" type="date">
+          <label>New draw date (a Thursday) — do this first each week, then enter the ticket under it</label>
+          <input id="ndDate" type="date" value="${nextThursdayIso()}">
           <div class="form-msg" id="ndMsg"></div>
           <button class="btn secondary" id="ndBtn">Create draw</button>
         </div>
         <div class="card">
           <label>Draw</label>
           <select id="ticketDraw">${drawOptions}</select>
+          <div id="drawWarn" style="display:none;margin:8px 0 12px;padding:10px 12px;border:1px solid var(--red);border-radius:10px;background:rgba(231,111,81,0.12);color:var(--red);font-size:13px;font-weight:600"></div>
           <div id="ticketBlocks"></div>
           <button class="btn secondary" id="addTicketBtn" style="margin:2px 0 12px">➕ Add another ticket</button>
           <label>Total cost of all tickets ($)</label>
@@ -1435,15 +1448,50 @@ ${section('email', 'Email log', `
     });
 
     // Ticket editor follows the selected draw.
+    // Selected draw already has results? Then it's LAST week's ticket: say
+    // so loudly and offer the one-tap fix (create next Thursday's draw).
+    const selectedDraw = () => draws.find((x) => x.draw.id === val('ticketDraw'));
+    const drawHasResults = (d) => !!(d && d.result);
+    const refreshDrawWarn = () => {
+      const d = selectedDraw();
+      const warn = document.getElementById('drawWarn');
+      if (!drawHasResults(d)) { warn.style.display = 'none'; warn.innerHTML = ''; return; }
+      const next = nextThursdayIso();
+      const exists = draws.some((x) => x.draw.draw_date === next);
+      warn.style.display = 'block';
+      warn.innerHTML = `⚠️ ${esc(fmtDate(d.draw.draw_date))} already has results — this is LAST week's ticket. ` +
+        (exists
+          ? `For this week pick ${esc(fmtDate(next))} in the Draw list above.`
+          : `For this week's ticket create the next draw first.<br><button class="btn small" id="createNextDrawBtn" style="margin-top:8px">Create draw for ${esc(fmtDate(next))}</button>`);
+      const btn = document.getElementById('createNextDrawBtn');
+      if (btn) btn.addEventListener('click', async () => {
+        btn.disabled = true;
+        try {
+          await api('/admin/draws', { method: 'POST', body: { draw_date: next } });
+          render(); // the new draw is newest, so it opens selected and empty
+        } catch (e) { alert(e.message); btn.disabled = false; }
+      });
+    };
     document.getElementById('ticketDraw').addEventListener('change', (e) => {
       const d = draws.find((x) => x.draw.id === e.target.value);
       blocks = blocksFromDraw(d);
       renderBlocks();
       document.getElementById('ticketCost').value = d && d.ticket
         ? (d.ticket.cost_cents / 100).toFixed(2) : '';
+      refreshDrawWarn();
     });
     blocks = blocksFromDraw(activeDraw);
     renderBlocks();
+    refreshDrawWarn();
+
+    /** Saving onto a draw that has results needs an explicit, scary confirm. */
+    const confirmRewriteIfNeeded = (body) => {
+      const d = selectedDraw();
+      if (!drawHasResults(d)) return body;
+      const ok = confirm(`STOP — ${fmtDate(d.draw.draw_date)} already has results. You are about to REPLACE last week's ticket, not add this week's.\n\nOK only if you are correcting last week's numbers. Cancel to go back and create the next draw instead.`);
+      if (!ok) throw new Error("Not saved — create the next draw for this week's ticket");
+      return { ...body, rewrite_history: true };
+    };
 
     const showInvite = (out) => {
       const status = out.invite_email_sent
@@ -1498,7 +1546,7 @@ ${section('email', 'Email log', `
 
     on('ndBtn', () => act('ndMsg',
       () => api('/admin/draws', { method: 'POST', body: { draw_date: val('ndDate') } }),
-      () => 'Draw created'));
+      () => 'Draw created — it is now selected below, enter the ticket under it'));
 
     // 📷 Scan ticket photo: downscale client-side, send to the server, and
     // PRE-FILL the games editor. The admin checks the numbers against the
@@ -1582,7 +1630,7 @@ ${section('email', 'Email log', `
       };
     };
     on('saveTicketBtn', () => act('ticketMsg',
-      () => api('/admin/tickets', { method: 'POST', body: ticketBody() }),
+      () => api('/admin/tickets', { method: 'POST', body: confirmRewriteIfNeeded(ticketBody()) }),
       (o) => `Saved ${o.games_saved} games${o.share_summary ? ` (${o.share_summary})` : ''}${o.edited_published ? ' (published ticket edit — audit logged)' : ''}` +
         (o.kitty_delta_cents ? ` — kitty ${o.kitty_delta_cents < 0 ? 'covers' : 'gets back'} ${money(Math.abs(o.kitty_delta_cents))} for the price change` : '')));
 
@@ -1595,7 +1643,7 @@ ${section('email', 'Email log', `
 
     on('publishTicketBtn', () => act('ticketMsg',
       async () => {
-        const saved = await api('/admin/tickets', { method: 'POST', body: ticketBody() });
+        const saved = await api('/admin/tickets', { method: 'POST', body: confirmRewriteIfNeeded(ticketBody()) });
         return api(`/admin/tickets/${saved.ticket_id}/publish`, { method: 'POST', body: { email: publishEmailToggle.checked } });
       },
       (o) => `Published — charged ${o.charged} member(s), ${o.charge_skipped} already charged, ` +

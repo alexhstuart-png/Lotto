@@ -23,6 +23,7 @@ receipt's torn edge. Numbers are always monospace and tabular. One red thing per
 | `--red` | `#d9472c` | Powerball ring, active nav, stamps, errors, "owing" |
 | `--red-2` | `#b8341c` | pressed red, owing text on tinted tiles |
 | `--red-tint` | `#fbe9e4` | owing tile background, error card background |
+| `--red-on-ink` | `#e8604a` | red text on the ink masthead and win banner (5.4:1; plain red is 4.2:1 on ink) |
 | `--green` | `#1d8a4d` | credit balances, success text |
 | `--green-tint` | `#e4f2e8` | success message background |
 | `--gold` | `#c79a2e` | "one draw left" balances only |

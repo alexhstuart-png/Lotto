@@ -8,7 +8,7 @@
 :root {
   --paper: #f3eee3; --paper-2: #ebe5d6; --card: #fffdf7;
   --ink: #171610; --ink-2: #514d3f; --mute: #8a8574; --rule: #dcd5c4;
-  --red: #d9472c; --red-2: #b8341c; --red-tint: #fbe9e4;
+  --red: #d9472c; --red-2: #b8341c; --red-tint: #fbe9e4; --red-on-ink: #e8604a;
   --green: #1d8a4d; --green-tint: #e4f2e8; --gold: #c79a2e;
   --f-display: 'Barlow Condensed', 'Arial Narrow', Impact, sans-serif;
   --f-mono: 'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace;
@@ -52,7 +52,7 @@ body.no-nav #app { padding-bottom: 28px; }
   display: flex; align-items: flex-end; justify-content: space-between; gap: 12px;
 }
 .masthead .t { font-family: var(--f-display); font-weight: 800; font-size: 26px; line-height: .95; text-transform: uppercase; letter-spacing: .01em; }
-.masthead .t em { font-style: normal; color: var(--red); display: block; font-size: 13px; letter-spacing: .2em; margin-top: 5px; font-weight: 700; }
+.masthead .t em { font-style: normal; color: var(--red-on-ink); display: block; font-size: 13px; letter-spacing: .2em; margin-top: 5px; font-weight: 700; }
 .masthead .edition { font-family: var(--f-mono); font-size: 11px; color: #b9b4a4; text-align: right; line-height: 1.5; white-space: nowrap; }
 
 /* ---------- tiles and cards ---------- */
@@ -145,8 +145,8 @@ body.no-nav #app { padding-bottom: 28px; }
 
 /* win banner */
 .win { background: var(--ink); color: var(--paper); border-radius: var(--r-l); padding: 14px 16px; margin-bottom: 12px; display: flex; align-items: center; gap: 14px; }
-.win .ic { width: 34px; height: 34px; color: var(--red); }
-.win .lab { color: var(--red); letter-spacing: .18em; }
+.win .ic { width: 34px; height: 34px; color: var(--red-on-ink); }
+.win .lab { color: var(--red-on-ink); letter-spacing: .18em; }
 .win .amt { font-family: var(--f-display); font-weight: 800; font-size: 40px; line-height: 1; color: #fff; font-variant-numeric: tabular-nums; }
 .win .sub { font-size: 12px; color: #c9c4b3; margin-top: 4px; }
 .win-line { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; border-top: 1px dashed var(--rule); font-size: 13px; }

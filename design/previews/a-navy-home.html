@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>A · Home</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Barlow:wght@400;500;600;700&family=Barlow+Semi+Condensed:wght@600;700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0}
+.frame{min-height:100vh}
+@media (min-width:520px){body.framed{background:#2a2a2e;display:grid;place-items:start center;padding:40px 0}
+ body.framed .frame{width:390px;min-height:844px;border-radius:44px;overflow:hidden;box-shadow:0 30px 80px rgba(0,0,0,.5);border:10px solid #111;position:relative}}
+
+:root{--bg:#0a0e1c;--sur:#121829;--sur2:#19203a;--line:#242d4a;--text:#edebe3;--mute:#8f98b4;--gold:#e5b94d;--gold2:#c4951f;--ink:#17120a;--green:#39d98a;--red:#ff6c57;--blue:#6fb6ff;--r:18px;--r2:12px;--navh:64px}
+body{background:var(--bg);color:var(--text);font:15px/1.45 Barlow,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+.frame{background:var(--bg)}
+.wrap{padding:14px 16px calc(var(--navh) + 28px);max-width:480px;margin:0 auto}
+.h-display{font-family:Anton,Impact,sans-serif;font-weight:400;letter-spacing:.03em;text-transform:uppercase}
+.top{display:flex;align-items:center;justify-content:space-between;padding:6px 2px 14px}
+.brand{display:flex;align-items:center;gap:10px}
+.brand .mark{width:34px;height:34px;border-radius:10px;background:linear-gradient(150deg,#f4d684,var(--gold2));display:grid;place-items:center;color:var(--ink)}
+.brand .mark .ic{width:20px;height:20px}
+.brand b{display:block;font:400 17px/1 Anton,sans-serif;letter-spacing:.04em;text-transform:uppercase;color:var(--gold)}
+.brand small{display:block;color:var(--mute);font-size:11px;letter-spacing:.18em;text-transform:uppercase;margin-top:3px}
+.avatar{width:34px;height:34px;border-radius:50%;background:var(--sur2);border:1px solid var(--line);display:grid;place-items:center;font-weight:700;font-size:13px;color:var(--gold)}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px}
+.tile{background:var(--sur);border:1px solid var(--line);border-radius:var(--r);padding:14px 14px 12px}
+.tile .lab{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--mute);font-weight:600}
+.tile .val{font-family:Anton,sans-serif;font-size:30px;line-height:1.05;margin-top:6px;color:var(--gold);font-variant-numeric:tabular-nums}
+.tile .val.ok{color:var(--green)}.tile .val.low{color:var(--red)}
+.tile .sub{color:var(--mute);font-size:12px;margin-top:6px}
+.card{background:var(--sur);border:1px solid var(--line);border-radius:var(--r);padding:14px;margin-bottom:10px}
+.card h2{font:600 12px/1 'Barlow Semi Condensed',Barlow,sans-serif;letter-spacing:.14em;text-transform:uppercase;color:var(--mute);display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+.chip{display:inline-flex;align-items:center;gap:6px;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:5px 10px;border-radius:999px;border:1px solid var(--line);color:var(--mute);background:var(--bg)}
+.chip .ic{width:13px;height:13px}
+.chip.wait{color:var(--gold);border-color:rgba(229,185,77,.45)}.chip.win{color:var(--ink);background:var(--gold);border-color:var(--gold2)}.chip.res{color:var(--blue);border-color:rgba(111,182,255,.45)}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.mb{background:var(--sur2);border:1px solid var(--line);border-radius:var(--r2);padding:8px 4px;text-align:center;min-width:0}
+.mb b{display:block;font-size:11px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mb span{display:block;font-family:Anton,sans-serif;font-size:14px;margin-top:3px;color:var(--green);letter-spacing:.02em}
+.mb.low{background:rgba(255,108,87,.1);border-color:rgba(255,108,87,.55)}.mb.low span,.mb.low b{color:var(--red)}
+.mb.flat span{color:var(--gold)}
+.total{display:flex;justify-content:space-between;color:var(--mute);font-size:12px;margin-top:10px;padding-top:10px;border-top:1px dashed var(--line)}
+.total b{color:var(--text);font-family:Anton,sans-serif;font-size:15px;letter-spacing:.03em}
+/* ticket stub */
+.stub{position:relative;border-radius:var(--r);background:linear-gradient(165deg,#f7dc8a 0%,#e5b94d 45%,#c79a2a 100%);color:var(--ink);padding:16px 16px 14px;margin-bottom:10px;box-shadow:0 14px 34px rgba(197,150,38,.22)}
+.stub .head{display:flex;justify-content:space-between;align-items:flex-start;padding-bottom:12px}
+.stub .head .t{font-family:Anton,sans-serif;font-size:22px;letter-spacing:.03em;text-transform:uppercase}
+.stub .head .d{font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.1em;opacity:.7;margin-top:2px}
+.stub .head .r{text-align:right;font-size:12px;font-weight:700;line-height:1.5;opacity:.85}
+.perf{position:relative;height:0;border-top:2px dashed rgba(23,18,10,.35);margin:0 -16px 8px}
+.perf::before,.perf::after{content:"";position:absolute;top:-11px;width:22px;height:22px;border-radius:50%;background:var(--bg)}
+.perf::before{left:-11px}.perf::after{right:-11px}
+.line{display:flex;align-items:center;gap:5px;padding:6px 0}
+.line .g{width:22px;flex:none;font-size:11px;font-weight:700;opacity:.6}
+.ball{width:30px;height:30px;flex:none;border-radius:50%;display:grid;place-items:center;font:400 13px/1 Anton,sans-serif;background:#1c2340;color:#fff;box-shadow:inset 0 -3px 5px rgba(0,0,0,.35),inset 0 2px 3px rgba(255,255,255,.14)}
+.stub .ball{background:#24293f}
+.ball.pb{background:#fff;color:var(--ink);box-shadow:inset 0 0 0 2px var(--gold2);margin-left:6px}
+.ball.hit{background:linear-gradient(180deg,#52e39a,#1f8a52);color:#06220f;font-weight:700}
+.ball.pb.hit{background:linear-gradient(180deg,#f9e29a,var(--gold2));box-shadow:inset 0 0 0 2px #8a6d13}
+.line.res{gap:4px}.line.res .ball{width:27px;height:27px;font-size:12px}.line.res .ball.pb{margin-left:4px}
+.cnt{margin-left:auto;font-size:10px;font-weight:700;opacity:.55;min-width:34px;text-align:right;white-space:nowrap}
+.cnt.hot{opacity:1;color:#1f8a52}
+.stub .foot{display:flex;justify-content:space-between;font-size:12px;font-weight:700;margin-top:10px;padding-top:10px;border-top:1px dashed rgba(23,18,10,.3)}
+.banner{display:flex;gap:12px;align-items:center;background:linear-gradient(160deg,rgba(229,185,77,.28),rgba(229,185,77,.06));border:1px solid var(--gold);border-radius:var(--r);padding:14px;margin-bottom:10px}
+.banner .ic{width:36px;height:36px;color:var(--gold);flex:none}
+.banner .amt{font-family:Anton,sans-serif;font-size:32px;color:var(--gold);line-height:1}
+.banner .lab{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--gold);font-weight:700}
+.banner .sub{color:var(--text);font-size:12px;margin-top:3px}
+.off{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+.off .lab{width:100%;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--mute);font-weight:600;margin-bottom:4px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 0;border-bottom:1px solid var(--line)}
+.row:last-child{border-bottom:0;padding-bottom:0}.row:first-of-type{padding-top:0}
+.row .p{font-weight:600}.row .s{color:var(--mute);font-size:12px;margin-top:2px}
+.row .amt{font-family:Anton,sans-serif;font-size:17px;color:var(--gold);letter-spacing:.02em}
+.row .amt.zero{color:var(--mute);font-family:Barlow;font-weight:600;font-size:13px}
+.row .ic.arrow{width:18px;height:18px;color:var(--mute);flex:none}
+.mini{display:flex;gap:4px;margin-top:7px}
+.mini .ball{width:24px;height:24px;font-size:11px}
+.mini .ball.pb{margin-left:3px}
+.mute{color:var(--mute);font-size:13px}
+.sk{height:14px;border-radius:7px;background:linear-gradient(90deg,var(--sur2),#222b4a,var(--sur2));background-size:200% 100%;animation:sk 1.3s infinite}
+@keyframes sk{to{background-position:-200% 0}}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:48px;padding:0 18px;border-radius:14px;font:400 16px/1 Anton,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:var(--ink);background:linear-gradient(180deg,#efc866,var(--gold2));border:0;width:100%}
+.btn.ghost{background:var(--sur2);color:var(--text);border:1px solid var(--line)}
+.nav{position:absolute;left:0;right:0;bottom:0;height:calc(var(--navh) + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);background:rgba(12,17,32,.92);backdrop-filter:blur(14px);border-top:1px solid var(--line);display:flex}
+@media (max-width:519px){.nav{position:fixed}}
+.nav a{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;color:var(--mute);text-decoration:none;font-size:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase}
+.nav a .ic{width:22px;height:22px}
+.nav a.on{color:var(--gold)}
+.ic{width:20px;height:20px}
+@media (max-width:374px){.ball{width:27px;height:27px;font-size:12px}}
+@media (prefers-reduced-motion:reduce){.sk{animation:none}}
+
+</style></head><body class="framed"><div class="frame"><div class="wrap"><header class="top"><div class="brand"><div class="mark"><svg class="ic " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 3 5 14h6l-1 7 8-11h-6l1-7Z"/></svg></div><div><b>Work Lotto</b><small>Thursday Powerball</small></div></div><div class="avatar" aria-label="Account">A</div></header>
+  <div class="tiles"><div class="tile"><div class="lab">Kitty</div><div class="val">$1,284.50</div><div class="sub">$600 prepaid · $684.50 winnings</div></div>
+  <div class="tile"><div class="lab">My balance</div><div class="val ok">$50.00</div><div class="sub">2 draws covered</div></div></div>
+  <div class="card"><h2>This week <span class="chip wait"><svg class="ic " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 8v4h3"/></svg>Waiting for draw</span></h2><p class="mute">Results go up Thursday night. Your balls light up on their own.</p></div>
+  <section class="stub" aria-label="This week's ticket">
+  <div class="head"><div><div class="t">Powerball</div><div class="d">Thu 17 Dec 2026</div></div><div class="r">10 games<br>$294.00<br>Full ticket</div></div>
+  <div class="perf"></div>
+  <div class="line"><span class="g">G1</span><span class="ball">1</span><span class="ball">6</span><span class="ball">7</span><span class="ball">10</span><span class="ball">18</span><span class="ball">32</span><span class="ball">33</span><span class="ball pb">3</span></div><div class="line"><span class="g">G2</span><span class="ball">4</span><span class="ball">9</span><span class="ball">12</span><span class="ball">16</span><span class="ball">22</span><span class="ball">30</span><span class="ball">34</span><span class="ball pb">12</span></div><div class="line"><span class="g">G3</span><span class="ball">1</span><span class="ball">16</span><span class="ball">21</span><span class="ball">22</span><span class="ball">26</span><span class="ball">29</span><span class="ball">33</span><span class="ball pb">14</span></div><div class="line"><span class="g">G4</span><span class="ball">12</span><span class="ball">18</span><span class="ball">23</span><span class="ball">24</span><span class="ball">26</span><span class="ball">33</span><span class="ball">35</span><span class="ball pb">16</span></div><div class="line"><span class="g">G5</span><span class="ball">1</span><span class="ball">4</span><span class="ball">10</span><span class="ball">13</span><span class="ball">16</span><span class="ball">27</span><span class="ball">30</span><span class="ball pb">1</span></div><div class="line"><span class="g">G6</span><span class="ball">5</span><span class="ball">6</span><span class="ball">10</span><span class="ball">24</span><span class="ball">26</span><span class="ball">31</span><span class="ball">34</span><span class="ball pb">3</span></div><div class="line"><span class="g">G7</span><span class="ball">5</span><span class="ball">6</span><span class="ball">10</span><span class="ball">13</span><span class="ball">27</span><span class="ball">31</span><span class="ball">34</span><span class="ball pb">8</span></div><div class="line"><span class="g">G8</span><span class="ball">6</span><span class="ball">8</span><span class="ball">14</span><span class="ball">26</span><span class="ball">27</span><span class="ball">31</span><span class="ball">32</span><span class="ball pb">15</span></div><div class="line"><span class="g">G9</span><span class="ball">11</span><span class="ball">14</span><span class="ball">19</span><span class="ball">25</span><span class="ball">30</span><span class="ball">31</span><span class="ball">34</span><span class="ball pb">6</span></div><div class="line"><span class="g">G10</span><span class="ball">2</span><span class="ball">9</span><span class="ball">12</span><span class="ball">18</span><span class="ball">21</span><span class="ball">33</span><span class="ball">35</span><span class="ball pb">7</span></div>
+  <div class="foot"><span>Draw #1600</span><span>Good luck, legends</span></div></section>
+  <div class="card"><h2>The syndicate <span class="mute" style="letter-spacing:0;text-transform:none;font-weight:500">11 in</span></h2>
+  <div class="grid"><div class="mb"><b>Alex</b><span>$50</span></div><div class="mb flat"><b>Jake</b><span>$25</span></div><div class="mb low"><b>Carl</b><span>-$25</span></div><div class="mb"><b>Brad</b><span>$75</span></div><div class="mb low"><b>Jesse</b><span>$0</span></div><div class="mb"><b>Sam</b><span>$50</span></div><div class="mb flat"><b>Tom</b><span>$25</span></div><div class="mb low"><b>Mia</b><span>-$25</span></div><div class="mb"><b>Liam</b><span>$75</span></div><div class="mb low"><b>Zoe</b><span>$0</span></div><div class="mb"><b>Ben</b><span>$50</span></div></div>
+  <div class="total"><span>Everyone's money in</span><b>$300.00</b></div></div>
+  <div class="card"><h2>Loading state</h2><div class="sk" style="width:60%"></div><div class="sk" style="width:85%;margin-top:10px"></div><div class="sk" style="width:40%;margin-top:10px"></div></div>
+  </div><nav class="nav" aria-label="Main"><a href="#" class="on" aria-current="page"><svg class="ic " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v10h13V10"/><path d="M10 20v-6h4v6"/></svg><span>Home</span></a><a href="#" ><svg class="ic " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-2a2 2 0 0 0 0-4Z"/><path d="M9 6v12" stroke-dasharray="2 2"/></svg><span>Ticket</span></a><a href="#" ><svg class="ic " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/></svg><span>Results</span></a><a href="#" ><svg class="ic " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/></svg><span>Account</span></a><a href="#" ><svg class="ic " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 8 4.5 4L12 6l3.5 6L20 8l-1.5 10h-13L4 8Z"/></svg><span>Mine</span></a><a href="#" ><svg class="ic " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 4.5a4 4 0 0 0-4.8 5.3L4 15.5V20h4.5l5.7-5.7a4 4 0 0 0 5.3-4.8l-2.7 2.7-2.6-.7-.7-2.6 2.7-2.7Z"/></svg><span>Admin</span></a></nav></div></body></html>

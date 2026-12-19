@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>B · Home</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0}
+.frame{min-height:100vh}
+@media (min-width:520px){body.framed{background:#2a2a2e;display:grid;place-items:start center;padding:40px 0}
+ body.framed .frame{width:390px;min-height:844px;border-radius:44px;overflow:hidden;box-shadow:0 30px 80px rgba(0,0,0,.5);border:10px solid #111;position:relative}}
+
+:root{--paper:#f3eee3;--card:#fffdf7;--ink:#171610;--ink2:#514d3f;--mute:#8a8574;--rule:#dcd5c4;--red:#d9472c;--red2:#b8341c;--green:#1d8a4d;--gold:#c79a2e;--r:14px;--navh:64px}
+body{background:var(--paper);color:var(--ink);font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+.frame{background:var(--paper)}
+.wrap{padding:0 14px calc(var(--navh) + 28px);max-width:480px;margin:0 auto}
+.cond{font-family:'Barlow Condensed',Impact,sans-serif;font-weight:800;text-transform:uppercase;letter-spacing:.01em}
+.mono{font-family:'JetBrains Mono',ui-monospace,Menlo,monospace;font-variant-numeric:tabular-nums}
+.masthead{background:var(--ink);color:var(--paper);margin:0 -14px 14px;padding:14px 16px 12px;display:flex;align-items:flex-end;justify-content:space-between}
+.masthead .t{font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:26px;line-height:.95;text-transform:uppercase;letter-spacing:.01em}
+.masthead .t em{font-style:normal;color:var(--red);display:block;font-size:13px;letter-spacing:.2em;margin-top:5px;font-weight:700}
+.masthead .edition{font-family:'JetBrains Mono',monospace;font-size:11px;color:#b9b4a4;text-align:right;line-height:1.5}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+.tile{background:var(--card);border:1.5px solid var(--ink);border-radius:var(--r);padding:12px 14px;box-shadow:3px 3px 0 var(--ink)}
+.tile .lab{font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--ink2)}
+.tile .val{font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:34px;line-height:1;margin-top:4px;font-variant-numeric:tabular-nums}
+.tile .val.ok{color:var(--green)}.tile .val.low{color:var(--red)}
+.tile .sub{font-size:12px;color:var(--mute);margin-top:5px}
+.card{background:var(--card);border:1px solid var(--rule);border-radius:var(--r);padding:14px;margin-bottom:12px}
+.card h2{font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:18px;text-transform:uppercase;letter-spacing:.02em;display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+.stamp{display:inline-block;font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:12px;letter-spacing:.14em;text-transform:uppercase;padding:4px 8px;border:2px solid currentColor;border-radius:4px;color:var(--red);transform:rotate(-3deg)}
+.stamp.wait{color:var(--ink2)}.stamp.ok{color:var(--green)}
+/* receipt */
+.receipt{position:relative;background:var(--card);margin:0 6px 18px;padding:16px 16px 22px;border-radius:4px 4px 0 0;box-shadow:0 10px 24px rgba(23,22,16,.12);font-family:'JetBrains Mono',ui-monospace,monospace}
+.receipt::after{content:"";position:absolute;left:0;right:0;bottom:-10px;height:10px;background:linear-gradient(135deg,var(--card) 50%,transparent 50%) 0 0/14px 10px,linear-gradient(225deg,var(--card) 50%,transparent 50%) 7px 0/14px 10px}
+.receipt .rh{text-align:center;border-bottom:1px dashed var(--ink);padding-bottom:10px;margin-bottom:8px}
+.receipt .rh .big{font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:28px;text-transform:uppercase;letter-spacing:.04em;line-height:1}
+.receipt .rh .sm{font-size:11px;color:var(--ink2);margin-top:6px;letter-spacing:.04em}
+.receipt .meta{display:flex;justify-content:space-between;font-size:11px;color:var(--ink2);padding:6px 0;border-bottom:1px dashed var(--rule)}
+.rl{display:flex;align-items:center;gap:4px;padding:7px 0;border-bottom:1px dotted var(--rule);font-size:14px}
+.rl:last-of-type{border-bottom:0}
+.rl .g{width:20px;flex:none;font-size:11px;color:var(--mute)}
+.n{width:28px;height:28px;flex:none;display:grid;place-items:center;border-radius:50%;font-weight:700;font-size:13px;border:1.5px solid var(--ink);color:var(--ink)}
+.n.hit{background:var(--ink);color:var(--paper)}
+.n.pb{border-color:var(--red);color:var(--red);margin-left:6px;border-width:2px}
+.n.pb.hit{background:var(--red);color:#fff}
+.rl.res{gap:3px}.rl.res .n{width:25px;height:25px;font-size:11px}.rl.res .n.pb{margin-left:4px}
+.rl .cnt{margin-left:auto;font-size:10px;color:var(--mute);min-width:38px;text-align:right;white-space:nowrap}
+.rl .cnt.hot{color:var(--red);font-weight:700}
+.receipt .rf{margin-top:10px;padding-top:10px;border-top:1px dashed var(--ink);display:flex;justify-content:space-between;font-size:11px;color:var(--ink2)}
+.barcode{height:28px;margin-top:10px;background:repeating-linear-gradient(90deg,var(--ink) 0 2px,transparent 2px 4px,var(--ink) 4px 5px,transparent 5px 8px,var(--ink) 8px 11px,transparent 11px 13px)}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.mb{border:1px solid var(--rule);border-radius:10px;padding:7px 4px;text-align:center;background:var(--paper)}
+.mb b{display:block;font-size:11px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mb span{display:block;font-family:'JetBrains Mono',monospace;font-size:13px;font-weight:700;margin-top:2px;color:var(--green)}
+.mb.flat span{color:var(--gold)}
+.mb.low{background:#fbe9e4;border-color:var(--red)}.mb.low span,.mb.low b{color:var(--red2)}
+.total{display:flex;justify-content:space-between;font-size:12px;color:var(--ink2);margin-top:10px;padding-top:10px;border-top:1px dashed var(--rule)}
+.total b{font-family:'JetBrains Mono',monospace;font-size:14px;color:var(--ink)}
+.win{background:var(--ink);color:var(--paper);border-radius:var(--r);padding:14px 16px;margin-bottom:12px;display:flex;align-items:center;gap:14px}
+.win .amt{font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:40px;line-height:1;color:#fff}
+.win .lab{font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:12px;letter-spacing:.18em;text-transform:uppercase;color:var(--red)}
+.win .sub{font-size:12px;color:#c9c4b3;margin-top:4px}
+.win .ic{width:34px;height:34px;color:var(--red);flex:none}
+.off{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.off .lab{width:100%;font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--ink2);margin-bottom:6px}
+.row{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;padding:12px 0;border-bottom:1px dashed var(--rule)}
+.row:last-child{border-bottom:0;padding-bottom:0}.row:first-of-type{padding-top:0}
+.row .p{font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:17px;text-transform:uppercase}
+.row .p small{font-family:'JetBrains Mono',monospace;font-weight:500;font-size:11px;color:var(--mute);text-transform:none;margin-left:6px}
+.row .s{font-size:12px;color:var(--mute);margin-top:2px}
+.row .amt{font-family:'JetBrains Mono',monospace;font-weight:700;font-size:15px;color:var(--green);white-space:nowrap}
+.row .amt.zero{color:var(--mute);font-weight:500;font-size:12px}
+.mini{display:flex;gap:3px;margin-top:7px}
+.mini .n{width:23px;height:23px;font-size:11px;border-width:1px}
+.mini .n.pb{margin-left:3px;border-width:1.5px}
+.mute{color:var(--mute);font-size:13px}
+.sk{height:14px;border-radius:7px;background:linear-gradient(90deg,#ebe5d6,#f7f3ea,#ebe5d6);background-size:200% 100%;animation:sk 1.3s infinite}
+@keyframes sk{to{background-position:-200% 0}}
+.btn{display:inline-flex;align-items:center;justify-content:center;height:48px;width:100%;border-radius:12px;border:2px solid var(--ink);background:var(--ink);color:var(--paper);font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:17px;letter-spacing:.06em;text-transform:uppercase}
+.btn.ghost{background:transparent;color:var(--ink)}
+.nav{position:absolute;left:0;right:0;bottom:0;height:calc(var(--navh) + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);background:var(--card);border-top:1.5px solid var(--ink);display:flex}
+@media (max-width:519px){.nav{position:fixed}}
+.nav a{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;color:var(--ink2);text-decoration:none;font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:11px;letter-spacing:.08em;text-transform:uppercase}
+.nav a .ic{width:22px;height:22px}
+.nav a.on{color:var(--red)}
+.ic{width:20px;height:20px}
+@media (max-width:374px){.n{width:26px;height:26px;font-size:12px}}
+@media (prefers-reduced-motion:reduce){.sk{animation:none}}
+
+</style></head><body class="framed"><div class="frame"><div class="wrap"><header class="masthead"><div class="t">Work Lotto<em>Thursday Powerball</em></div><div class="edition">No. 1600<br>Thu 17 Dec 2026</div></header>
+  <div class="tiles"><div class="tile"><div class="lab">Kitty</div><div class="val">$1,284<span style="font-size:20px">.50</span></div><div class="sub">$600 prepaid · $684.50 won</div></div>
+  <div class="tile"><div class="lab">My balance</div><div class="val ok">$50<span style="font-size:20px">.00</span></div><div class="sub">2 draws covered</div></div></div>
+  <div class="card"><h2>This week <span class="stamp wait">Not yet drawn</span></h2><p class="mute">Numbers come through Thursday night. We check every line for you.</p></div>
+  <section class="receipt" aria-label="This week's ticket">
+  <div class="rh"><div class="big">Powerball</div><div class="sm">THU 17 DEC 2026 · DRAW 1600</div></div>
+  <div class="meta"><span>10 GAMES · STD</span><span>FULL TICKET 1/1</span><span>$294.00</span></div>
+  <div class="rl"><span class="g">01</span><span class="n">01</span><span class="n">06</span><span class="n">07</span><span class="n">10</span><span class="n">18</span><span class="n">32</span><span class="n">33</span><span class="n pb">03</span></div><div class="rl"><span class="g">02</span><span class="n">04</span><span class="n">09</span><span class="n">12</span><span class="n">16</span><span class="n">22</span><span class="n">30</span><span class="n">34</span><span class="n pb">12</span></div><div class="rl"><span class="g">03</span><span class="n">01</span><span class="n">16</span><span class="n">21</span><span class="n">22</span><span class="n">26</span><span class="n">29</span><span class="n">33</span><span class="n pb">14</span></div><div class="rl"><span class="g">04</span><span class="n">12</span><span class="n">18</span><span class="n">23</span><span class="n">24</span><span class="n">26</span><span class="n">33</span><span class="n">35</span><span class="n pb">16</span></div><div class="rl"><span class="g">05</span><span class="n">01</span><span class="n">04</span><span class="n">10</span><span class="n">13</span><span class="n">16</span><span class="n">27</span><span class="n">30</span><span class="n pb">01</span></div><div class="rl"><span class="g">06</span><span class="n">05</span><span class="n">06</span><span class="n">10</span><span class="n">24</span><span class="n">26</span><span class="n">31</span><span class="n">34</span><span class="n pb">03</span></div><div class="rl"><span class="g">07</span><span class="n">05</span><span class="n">06</span><span class="n">10</span><span class="n">13</span><span class="n">27</span><span class="n">31</span><span class="n">34</span><span class="n pb">08</span></div><div class="rl"><span class="g">08</span><span class="n">06</span><span class="n">08</span><span class="n">14</span><span class="n">26</span><span class="n">27</span><span class="n">31</span><span class="n">32</span><span class="n pb">15</span></div><div class="rl"><span class="g">09</span><span class="n">11</span><span class="n">14</span><span class="n">19</span><span class="n">25</span><span class="n">30</span><span class="n">31</span><span class="n">34</span><span class="n pb">06</span></div><div class="rl"><span class="g">10</span><span class="n">02</span><span class="n">09</span><span class="n">12</span><span class="n">18</span><span class="n">21</span><span class="n">33</span><span class="n">35</span><span class="n pb">07</span></div>
+  <div class="rf"><span>NOT YET DRAWN</span><span>GOOD LUCK</span></div>
+  <div class="barcode" aria-hidden="true"></div></section>
+  <div class="card"><h2>The syndicate <span class="mono" style="font-size:12px;font-weight:500;color:var(--mute)">11 IN</span></h2>
+  <div class="grid"><div class="mb"><b>Alex</b><span>$50</span></div><div class="mb flat"><b>Jake</b><span>$25</span></div><div class="mb low"><b>Carl</b><span>-$25</span></div><div class="mb"><b>Brad</b><span>$75</span></div><div class="mb low"><b>Jesse</b><span>$0</span></div><div class="mb"><b>Sam</b><span>$50</span></div><div class="mb flat"><b>Tom</b><span>$25</span></div><div class="mb low"><b>Mia</b><span>-$25</span></div><div class="mb"><b>Liam</b><span>$75</span></div><div class="mb low"><b>Zoe</b><span>$0</span></div><div class="mb"><b>Ben</b><span>$50</span></div></div>
+  <div class="total"><span>Everyone's money in</span><b>$300.00</b></div></div>
+  <div class="card"><h2>Loading state</h2><div class="sk" style="width:60%"></div><div class="sk" style="width:85%;margin-top:10px"></div><div class="sk" style="width:40%;margin-top:10px"></div></div>
+  </div><nav class="nav" aria-label="Main"><a href="#" class="on" aria-current="page"><svg class="ic " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v10h13V10"/><path d="M10 20v-6h4v6"/></svg><span>Home</span></a><a href="#" ><svg class="ic " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-2a2 2 0 0 0 0-4Z"/><path d="M9 6v12" stroke-dasharray="2 2"/></svg><span>Ticket</span></a><a href="#" ><svg class="ic " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/></svg><span>Results</span></a><a href="#" ><svg class="ic " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/></svg><span>Account</span></a><a href="#" ><svg class="ic " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 8 4.5 4L12 6l3.5 6L20 8l-1.5 10h-13L4 8Z"/></svg><span>Mine</span></a><a href="#" ><svg class="ic " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 4.5a4 4 0 0 0-4.8 5.3L4 15.5V20h4.5l5.7-5.7a4 4 0 0 0 5.3-4.8l-2.7 2.7-2.6-.7-.7-2.6 2.7-2.7Z"/></svg><span>Admin</span></a></nav></div></body></html>

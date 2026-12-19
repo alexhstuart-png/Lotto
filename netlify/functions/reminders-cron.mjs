@@ -9,6 +9,7 @@ export default async function handler() {
   try {
     const summary = await runReminders();
     console.log('Reminder run:', JSON.stringify(summary));
+    if (summary.failed > 0) console.error(`Reminder run: ${summary.failed} of ${summary.eligible} emails failed after retry`);
   } catch (err) {
     // Never crash the scheduled function.
     console.error('Reminder run failed:', err);

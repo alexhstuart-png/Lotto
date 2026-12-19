@@ -8,6 +8,14 @@
 [functions]
   node_bundler = "esbuild"
 
+# Branch deploys and deploy previews share production env vars (and so the
+# live database). They must never email anyone: sendEmail() short-circuits
+# when EMAIL_DRY_RUN=1. Scheduled functions only run on the production deploy.
+[context.branch-deploy.environment]
+  EMAIL_DRY_RUN = "1"
+[context.deploy-preview.environment]
+  EMAIL_DRY_RUN = "1"
+
 # Scheduled function — Netlify cron runs in UTC.
 # Australia/Perth is UTC+8 year-round (no daylight saving), so:
 #   Friday 08:00 Perth  = Friday   00:00 UTC  ->  "0 0 * * 5"   (payment reminders)
@@ -20,4 +28,32 @@
     X-Frame-Options = "DENY"
     X-Content-Type-Options = "nosniff"
     Referrer-Policy = "same-origin"
-    Permissions-Policy = "camera=(), microphone=(), geolocation=()"
+    Permissions-Policy = "camera=(self), microphone=(), geolocation=()"
+    Content-Security-Policy = "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+
+# Fonts and icons never change under the same name: cache for a year.
+[[headers]]
+  for = "/fonts/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
+    Access-Control-Allow-Origin = "*"
+[[headers]]
+  for = "/icons/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
+
+# HTML, CSS and JS are revalidated on every load (Netlify answers 304 from
+# the edge) so a deploy is live for everyone at once and the ES modules can
+# never mix versions. Previously the same, now explicit.
+[[headers]]
+  for = "/*.html"
+  [headers.values]
+    Cache-Control = "public, max-age=0, must-revalidate"
+[[headers]]
+  for = "/css/*"
+  [headers.values]
+    Cache-Control = "public, max-age=0, must-revalidate"
+[[headers]]
+  for = "/js/*"
+  [headers.values]
+    Cache-Control = "public, max-age=0, must-revalidate"

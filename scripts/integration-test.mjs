@@ -15,6 +15,14 @@
 // Creates rows flagged is_demo and cleans them up at the end.
 
 import { supabase, must, chargeDb, T } from '../lib/db.mjs';
+
+// Guard: this script inserts and deletes rows. It refuses the production
+// project unless you opt in explicitly.
+const PROD_PROJECT = 'dviladwskeytkoulfhnb';
+if ((process.env.SUPABASE_URL || '').includes(PROD_PROJECT) && process.env.ALLOW_PROD_INTEGRATION !== '1') {
+  console.error('Refusing to run against the production Supabase project. Point SUPABASE_URL at a scratch project, or set ALLOW_PROD_INTEGRATION=1 if you really mean it.');
+  process.exit(2);
+}
 import { chargeMembersForDraw } from '../lib/ledger.mjs';
 import { saveResultsAndProcess } from '../lib/results-pipeline.mjs';
 

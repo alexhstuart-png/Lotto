@@ -59,17 +59,54 @@ function publicMember(m) {
   return { ...rest, has_password: !!password_hash, invite_pending: !!reset_token_hash };
 }
 
+/**
+ * Full detail for many draws in four queries (tickets, games, results,
+ * winnings fetched with .in() and run in parallel) instead of four queries
+ * per draw. Order of the result follows `draws`.
+ */
+async function drawDetails(draws) {
+  if (!draws.length) return [];
+  const drawIds = draws.map((d) => d.id);
+  const sb = supabase();
+  const [tickets, results, winnings] = await Promise.all([
+    sb.from(T('tickets')).select('*').in('draw_id', drawIds).then(must),
+    sb.from(T('results')).select('*').in('draw_id', drawIds).then(must),
+    sb.from(T('winnings')).select('*').in('draw_id', drawIds).order('game_index').then(must),
+  ]);
+  const ticketIds = tickets.map((t) => t.id);
+  const games = ticketIds.length
+    ? must(await sb.from(T('games'))
+        .select('id, ticket_id, game_index, numbers, powerball, powerhit, shares_held, shares_total')
+        .in('ticket_id', ticketIds).order('game_index'))
+    : [];
+  const ticketByDraw = new Map(tickets.map((t) => [t.draw_id, t]));
+  const resultByDraw = new Map(results.map((r) => [r.draw_id, r]));
+  const gamesByTicket = new Map();
+  for (const g of games) {
+    const { ticket_id, ...rest } = g;
+    if (!gamesByTicket.has(ticket_id)) gamesByTicket.set(ticket_id, []);
+    gamesByTicket.get(ticket_id).push(rest);
+  }
+  const winningsByDraw = new Map();
+  for (const w of winnings) {
+    if (!winningsByDraw.has(w.draw_id)) winningsByDraw.set(w.draw_id, []);
+    winningsByDraw.get(w.draw_id).push(w);
+  }
+  return draws.map((draw) => assembleDrawDetail(draw, {
+    ticket: ticketByDraw.get(draw.id) ?? null,
+    games: ticketByDraw.has(draw.id) ? (gamesByTicket.get(ticketByDraw.get(draw.id).id) ?? []) : [],
+    result: resultByDraw.get(draw.id) ?? null,
+    winnings: winningsByDraw.get(draw.id) ?? [],
+  }));
+}
+
 /** Full detail for one draw: ticket, games, results, live matching. */
 async function drawDetail(draw) {
-  const ticket = must(await supabase().from(T('tickets')).select('*').eq('draw_id', draw.id).maybeSingle());
-  let games = [];
-  if (ticket) {
-    games = must(
-      await supabase().from(T('games')).select('id, game_index, numbers, powerball, powerhit, shares_held, shares_total')
-        .eq('ticket_id', ticket.id).order('game_index')
-    );
-  }
-  const result = must(await supabase().from(T('results')).select('*').eq('draw_id', draw.id).maybeSingle());
+  return (await drawDetails([draw]))[0];
+}
+
+/** Pure assembly: matching and estimates from already-loaded rows. */
+function assembleDrawDetail(draw, { ticket, games, result, winnings }) {
   let matching = null;
   let estimate = null;
   if (result && games.length > 0) {
@@ -83,7 +120,6 @@ async function drawDetail(draw) {
         (w) => shareByGame.get(w.gameIndex) || { held: ticket.shares_held ?? 1, total: ticket.shares_total ?? 1 });
     }
   }
-  const winnings = must(await supabase().from(T('winnings')).select('*').eq('draw_id', draw.id));
   return {
     draw,
     ticket: ticket ? {
@@ -191,19 +227,16 @@ async function handleMe(session) {
 }
 
 async function handleHome(session) {
-  const [balance, pot, draw] = await Promise.all([
+  // Everyone's balance is visible to everyone — the who-owes-what board.
+  const [balance, pot, settings, detail, totalWinningsRows, allMembers] = await Promise.all([
     memberBalanceCents(session.memberId),
     potCents(),
-    latestDraw(),
+    getSettings(),
+    latestDraw().then((draw) => (draw ? drawDetail(draw) : null)),
+    supabase().from(T('winnings')).select('amount_cents').then(must),
+    supabase().from(T('members')).select('id, name, is_active').eq('is_active', true).order('name').then(must),
   ]);
-  const settings = await getSettings();
-  const detail = draw ? await drawDetail(draw) : null;
-  const totalWinningsRows = must(await supabase().from(T('winnings')).select('amount_cents'));
   const totalWinnings = totalWinningsRows.reduce((s, r) => s + r.amount_cents, 0);
-  // Everyone's balance is visible to everyone — the who-owes-what board.
-  const allMembers = must(
-    await supabase().from(T('members')).select('id, name, is_active').eq('is_active', true).order('name')
-  );
   const balances = await memberBalancesCents(allMembers.map((m) => m.id));
   return json({
     balance_cents: balance,
@@ -223,9 +256,7 @@ async function handleHistory() {
   const draws = must(
     await supabase().from(T('draws')).select('*').order('draw_date', { ascending: false }).limit(52)
   );
-  const items = [];
-  for (const d of draws) items.push(await drawDetail(d));
-  return json({ draws: items });
+  return json({ draws: await drawDetails(draws) });
 }
 
 async function handleAccount(session) {
@@ -262,24 +293,20 @@ async function handleNotificationsToggle(session, req) {
 // --- Admin ---------------------------------------------------------------
 
 async function adminOverview() {
-  const members = must(await supabase().from(T('members')).select('*').order('name'));
-  const balances = await memberBalancesCents(members.map((m) => m.id));
-  const pot = await potCents();
-  const settings = await getSettings();
-  const draws = must(
-    await supabase().from(T('draws')).select('*').order('draw_date', { ascending: false }).limit(20)
-  );
-  const drawDetails = [];
-  for (const d of draws) drawDetails.push(await drawDetail(d));
-  const emailLogs = must(
-    await supabase().from(T('email_logs'))
-      .select('id, type, to_email, subject, status, sent_at')
-      .order('sent_at', { ascending: false }).limit(30)
-  );
-  const kittyTxns = must(
-    await supabase().from(T('kitty_transactions')).select('*')
-      .order('created_at', { ascending: false }).limit(50)
-  );
+  const sb = supabase();
+  const [members, pot, settings, draws, emailLogs, kittyTxns] = await Promise.all([
+    sb.from(T('members')).select('*').order('name').then(must),
+    potCents(),
+    getSettings(),
+    sb.from(T('draws')).select('*').order('draw_date', { ascending: false }).limit(20).then(must),
+    sb.from(T('email_logs')).select('id, type, to_email, subject, status, sent_at')
+      .order('sent_at', { ascending: false }).limit(30).then(must),
+    sb.from(T('kitty_transactions')).select('*').order('created_at', { ascending: false }).limit(50).then(must),
+  ]);
+  const [balances, drawDetailList] = await Promise.all([
+    memberBalancesCents(members.map((m) => m.id)),
+    drawDetails(draws),
+  ]);
   return json({
     members: members.map((m) => ({ ...publicMember(m), balance_cents: balances.get(m.id) ?? 0 })),
     kitty_cents: pot.pot_cents,
@@ -290,7 +317,7 @@ async function adminOverview() {
       charge_on_publish: settings.charge_on_publish,
       owing_threshold_cents: settings.owing_threshold_cents,
     },
-    draws: drawDetails,
+    draws: drawDetailList,
     email_logs: emailLogs,
     kitty_transactions: kittyTxns,
   });

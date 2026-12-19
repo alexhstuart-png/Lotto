@@ -269,10 +269,8 @@ details.section .body > .row { padding-left: 0; padding-right: 0; }
 .error-card .msg { margin: 0 0 10px; }
 
 /* ---------- login ---------- */
-.login-wrap .masthead { margin-bottom: 26px; }
-.login-wrap .lede { font-family: var(--f-display); font-weight: 800; font-size: 30px; line-height: 1; text-transform: uppercase; margin: 0 0 4px; }
-.login-wrap .lede em { font-style: normal; color: var(--red); }
-.login-wrap .intro { color: var(--ink-2); font-size: 14px; margin-bottom: 16px; }
+.login-wrap .masthead { margin-bottom: 20px; }
+.login-wrap .intro { color: var(--ink-2); font-size: 15px; margin-bottom: 14px; }
 .login-card .btn { margin-top: 14px; }
 
 /* ---------- bottom nav ---------- */

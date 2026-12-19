@@ -127,8 +127,7 @@ views.login = async () => {
   app.innerHTML = `
     <div class="login-wrap">
       ${masthead()}
-      <h1 class="lede">Thursday night.<br><em>Our numbers.</em></h1>
-      <p class="intro">Log in to see this week's ticket, the kitty and your balance.</p>
+      <p class="intro">This week's ticket, the kitty and your balance.</p>
       <form class="card login-card" id="loginForm" novalidate>
         <label for="loginEmail">Email</label>
         <input id="loginEmail" type="email" autocomplete="email" inputmode="email" autocapitalize="off" spellcheck="false">
@@ -194,7 +193,7 @@ views['set-password'] = async () => {
       await api('/set-password', { method: 'POST', body: { email, token, password: p1 } });
       app.querySelector('.login-card').innerHTML = `
         <h2>Password set</h2>
-        <p class="mute">You're in. Log in with your email and new password.</p>
+        <p class="mute">Log in with your email and new password.</p>
         <a class="btn" href="#/login">Go to login</a>`;
     } catch (err) { msg.textContent = err.message; btn.disabled = false; }
   });
@@ -220,7 +219,7 @@ views.home = async ({ stale }) => {
   const thisWeek = d
     ? `<div class="card">
         <h2>This week ${stamp(d.draw.status)}</h2>
-        ${d.result ? officialStrip(d.result) : '<p class="mute">Numbers come through Thursday night. Every line is checked for you once the admin enters them.</p>'}
+        ${d.result ? officialStrip(d.result) : '<p class="mute">Numbers come through Thursday night. Every line is checked once the admin enters them.</p>'}
       </div>
       ${winnerCallouts(d)}
       ${d.ticket ? receipt(d, { print }) : emptyCard({ title: 'No ticket yet', text: "This week's ticket goes up once it's bought. Check back Thursday." })}`

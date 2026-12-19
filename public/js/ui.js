@@ -83,7 +83,7 @@ export const emptyCard = ({ icon: ic = 'ticket', title, text, action }) => `
 
 export const errorCard = (message, { retry = true } = {}) => `
   <div class="card error-card">
-    <h2>Something went wrong</h2>
+    <h2>Couldn't load this</h2>
     <p class="msg error">${esc(message)}</p>
     ${retry ? `<button type="button" class="btn ghost" data-retry>${icon('refresh')} Try again</button>` : ''}
   </div>`;

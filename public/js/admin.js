@@ -91,7 +91,7 @@ export default async function adminView(app, { stale }) {
   app.innerHTML = masthead('Admin') + `
     <div class="tiles">
       <div class="tile"><div class="lab">Kitty</div><div class="val">${moneyTile(data.kitty_cents)}</div><div class="sub">${money(data.members_credit_cents)} prepaid</div></div>
-      <div class="tile"><div class="lab">Won and surplus</div><div class="val ${data.surplus_cents > 0 ? 'ok' : ''}">${moneyTile(data.surplus_cents)}</div><div class="sub">${data.members.filter((m) => m.is_active).length} active members</div></div>
+      <div class="tile"><div class="lab">Winnings and surplus</div><div class="val ${data.surplus_cents > 0 ? 'ok' : ''}">${moneyTile(data.surplus_cents)}</div><div class="sub">${data.members.filter((m) => m.is_active).length} active members</div></div>
     </div>
 
 ${section('members', 'Members', `

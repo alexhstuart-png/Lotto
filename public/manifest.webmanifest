@@ -1,0 +1,14 @@
+{
+  "name": "Work Lotto Syndicate",
+  "short_name": "Work Lotto",
+  "description": "Thursday night Powerball syndicate: ticket, results, kitty and balances.",
+  "start_url": "/#/home",
+  "display": "standalone",
+  "background_color": "#f3eee3",
+  "theme_color": "#171610",
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

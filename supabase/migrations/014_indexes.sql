@@ -1,7 +1,6 @@
 -- 014: indexes for the queries the app actually runs.
--- Review before applying. On the live project the tables carry the
--- TABLE_PREFIX (lotto_transactions, lotto_kitty_transactions, ...), as for
--- every earlier migration. Review before applying. Additive only: no data is touched, no table is
+-- Applied to the live project on 20 Dec 2026 as lotto_014_indexes, with the
+-- TABLE_PREFIX on every table (lotto_transactions, ...) and idx_lotto_ names. Additive only: no data is touched, no table is
 -- rewritten, and every statement is idempotent. Safe to run on live data.
 --
 -- Already covered (no change): tickets(draw_id) and results(draw_id) are

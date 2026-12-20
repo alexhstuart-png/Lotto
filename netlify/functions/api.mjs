@@ -20,7 +20,7 @@ import {
 import { matchTicket, matchGame } from '../../lib/matching.mjs';
 import { chargeMembersForDraw, ticketCostDeltaCents } from '../../lib/ledger.mjs';
 import { saveResultsAndProcess } from '../../lib/results-pipeline.mjs';
-import { sendEmail, ticketPublishedEmail, announceWinEmail, inviteEmail } from '../../lib/email.mjs';
+import { sendEmail, ticketPublishedEmail, announceWinEmail, inviteEmail, announcementEmail, personaFrom } from '../../lib/email.mjs';
 import { selectBroadcastAudience } from '../../lib/audience.mjs';
 import { runReminders } from '../../lib/reminders-runner.mjs';
 import { createInviteToken, verifyInviteToken, validatePassword } from '../../lib/invites.mjs';
@@ -210,7 +210,7 @@ async function sendInvite(member, { isReset = false } = {}) {
   );
   const base = (process.env.SITE_URL || process.env.URL || '').replace(/\/$/, '');
   const link = `${base}/#/set-password?email=${encodeURIComponent(member.email)}&token=${token}`;
-  const tpl = inviteEmail({ memberName: member.name, link, isReset });
+  const tpl = inviteEmail({ memberName: member.name, link, isReset, persona: personaFrom(await getSettings()) });
   const { sent } = await sendEmail({ ...tpl, to: member.email, type: 'invite', memberId: member.id });
   return { link, sent };
 }
@@ -316,6 +316,9 @@ async function adminOverview() {
       weekly_charge_cents: settings.weekly_charge_cents,
       charge_on_publish: settings.charge_on_publish,
       owing_threshold_cents: settings.owing_threshold_cents,
+      host_name: settings.host_name ?? 'Stu',
+      host_title: settings.host_title ?? 'Lotto Lord',
+      host_emoji: settings.host_emoji ?? '👑',
     },
     draws: drawDetailList,
     email_logs: emailLogs,
@@ -575,6 +578,7 @@ async function sendTicketEmails({ draw, ticket, games, settings, allMembers }) {
   let emailed = 0;
   for (const m of audience) {
     const tpl = ticketPublishedEmail({
+      persona: personaFrom(settings),
       memberName: m.name, drawDate: draw.draw_date, games,
       costCents: ticket.cost_cents, kittyCents: kitty,
       balanceCents: balances.get(m.id) ?? 0,
@@ -821,9 +825,11 @@ async function adminAnnounceWin(session, req) {
   if (!winning) return err('Winning not found', 404);
   const draw = must(await supabase().from(T('draws')).select('*').eq('id', winning.draw_id).single());
   const members = selectBroadcastAudience(must(await supabase().from(T('members')).select('*')));
+  const persona = personaFrom(await getSettings());
   let emailed = 0;
   for (const m of members) {
     const tpl = announceWinEmail({
+      persona,
       memberName: m.name, drawDate: draw.draw_date, division: winning.division,
       amountCents: winning.amount_cents, addedToKitty: winning.added_to_kitty,
     });
@@ -983,6 +989,28 @@ async function personalDelete(session, id) {
   return json({ ok: true });
 }
 
+/** Admin: free-form message to every active member with notifications on. */
+async function adminAnnounce(session, req) {
+  const body = await readBody(req);
+  const subject = typeof body.subject === 'string' ? body.subject.trim().slice(0, 120) : '';
+  const message = typeof body.message === 'string' ? body.message.trim().slice(0, 4000) : '';
+  if (!subject || !message) return err('A subject and a message are required');
+  const settings = await getSettings();
+  const persona = personaFrom(settings);
+  const members = selectBroadcastAudience(must(await supabase().from(T('members')).select('*')));
+  let emailed = 0;
+  for (const m of members) {
+    const tpl = announcementEmail({ memberName: m.name, subject, message, persona });
+    const { sent } = await sendEmail({ ...tpl, to: m.email, type: 'announcement', memberId: m.id, meta: { subject } });
+    if (sent) emailed++;
+  }
+  await auditLog({
+    actorId: session.memberId, action: 'announcement_sent', entity: 'members',
+    details: { subject, recipients: members.length, emailed, from: persona.signoff },
+  });
+  return json({ emailed, recipients: members.length });
+}
+
 async function adminSettings(session, req) {
   if (req.method === 'GET') {
     const s = await getSettings();
@@ -990,10 +1018,30 @@ async function adminSettings(session, req) {
       weekly_charge_cents: s.weekly_charge_cents,
       charge_on_publish: s.charge_on_publish,
       owing_threshold_cents: s.owing_threshold_cents,
+      host_name: s.host_name ?? 'Stu',
+      host_title: s.host_title ?? 'Lotto Lord',
+      host_emoji: s.host_emoji ?? '👑',
     });
   }
   const body = await readBody(req);
   const patch = {};
+  // Who the emails come from while someone runs the syndicate.
+  const text = (v, max) => (typeof v === 'string' && v.trim() && v.trim().length <= max ? v.trim() : null);
+  if (body.host_name !== undefined) {
+    const v = text(body.host_name, 40);
+    if (!v) return err('Host name: 1-40 characters');
+    patch.host_name = v;
+  }
+  if (body.host_title !== undefined) {
+    const v = text(body.host_title, 40);
+    if (!v) return err('Host title: 1-40 characters');
+    patch.host_title = v;
+  }
+  if (body.host_emoji !== undefined) {
+    const v = text(body.host_emoji, 8);
+    if (!v) return err('Pick one emoji');
+    patch.host_emoji = v;
+  }
   if (body.weekly_charge_cents !== undefined) {
     const v = validateCents(body.weekly_charge_cents);
     if (v === null) return err('Invalid weekly_charge_cents');
@@ -1079,6 +1127,7 @@ export default async function handler(req) {
       if (path === '/api/admin/winnings' && method === 'POST') return await adminConfirmWinnings(session, req);
       if (path === '/api/admin/winnings/announce' && method === 'POST') return await adminAnnounceWin(session, req);
       if (path === '/api/admin/settings' && (method === 'GET' || method === 'PATCH')) return await adminSettings(session, req);
+      if (path === '/api/admin/announce' && method === 'POST') return await adminAnnounce(session, req);
       if (path === '/api/admin/personal' && method === 'GET') return await personalList(session);
       if (path === '/api/admin/personal' && method === 'POST') return await personalCreate(session, req);
       const pResultMatch = path.match(/^\/api\/admin\/personal\/([^/]+)\/result$/);

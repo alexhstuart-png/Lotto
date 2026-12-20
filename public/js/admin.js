@@ -7,6 +7,7 @@ import {
 import {
   statusText, DIVISION_RULES, shareLabel, isShared, gameShare, applyShare,
   parseGameLine, gameToLine, parseShareHeader, parseDividends, photoToBase64,
+  GAMES, gameFor, hasPowerball, divisionText, nextDrawDateIso, lineHint, linePlaceholder, resultHint, parseResultLine,
 } from './ticket.js';
 import { api, render, state } from './app.js';
 
@@ -44,8 +45,10 @@ export default async function adminView(app, { stale }) {
     </div>`).join('');
 
   const drawOptions = draws.map((d) =>
-    `<option value="${d.draw.id}">${esc(fmtDate(d.draw.draw_date))} · ${esc(statusText(d.draw.status))}</option>`
+    `<option value="${d.draw.id}">${esc(gameFor(d.draw.game_type).label)} · ${esc(fmtDate(d.draw.draw_date))} · ${esc(statusText(d.draw.status))}</option>`
   ).join('');
+  const gameOptions = (selected = 'powerball') => Object.entries(GAMES)
+    .map(([k, g]) => `<option value="${k}"${k === selected ? ' selected' : ''}>${esc(g.label)} (${esc(g.dayText)})</option>`).join('');
   const memberOptions = data.members.filter((m) => m.is_active)
     .map((m) => `<option value="${m.id}">${esc(m.name)}</option>`).join('');
 
@@ -107,7 +110,9 @@ ${section('members', 'Members', `
     `)}
 ${section('ticket', 'Draw and ticket', `
       <div class="card">
-        <label for="ndDate">New draw date <span class="hint">A Thursday. Do this first each week, then enter the ticket under it.</span></label>
+        <label for="ndGame">New draw <span class="hint">Pick the game, then the night it's drawn. Do this first, then enter the ticket under it.</span></label>
+        <select id="ndGame">${gameOptions('powerball')}</select>
+        <label for="ndDate">Draw date</label>
         <input id="ndDate" type="date" value="${nextThursdayIso()}">
         <p class="msg" id="ndMsg"></p>
         <button type="button" class="btn ghost" id="ndBtn">Create draw</button>
@@ -137,8 +142,8 @@ ${section('results', 'Official results', `
       <div class="card">
         <label for="resultsDraw">Draw</label>
         <select id="resultsDraw">${drawOptions}</select>
-        <label for="resultsNumbers">7 winning mains + Powerball <span class="hint">Space separated, Powerball last</span></label>
-        <input id="resultsNumbers" class="mono" inputmode="numeric" placeholder="4 8 17 22 31 33 44 7">
+        <label for="resultsNumbers"><span id="resultsLabel">7 winning numbers + Powerball</span> <span class="hint" id="resultsHint">Space separated, Powerball last</span></label>
+        <input id="resultsNumbers" class="mono" inputmode="numeric" placeholder="4 8 17 22 31 33 34 7">
         <label for="resultsDividends">Dividends <span class="hint">Optional. Paste the Division list from the Lott's results page, or leave blank and you'll be asked for each division you hit.</span></label>
         <textarea id="resultsDividends" rows="4" placeholder="Division 1&#10;$0.00&#10;7 winning numbers and Powerball&#10;…&#10;Division 9&#10;$14.10"></textarea>
         <p class="msg" id="resultsMsg"></p>
@@ -277,7 +282,7 @@ ${section('email', 'Email log', `
         hint: shared ? `We hold a ${shareLabel(held, total)}. Enter the full dividend and ${held}/${total} of it is banked.` : 'From the Lott\'s results page.',
       }, {
         text: [
-          `<strong>${esc(DIVISION_RULES[division] || '')}</strong>`,
+          `<strong>${esc(divisionText(draw.game_type, division))}</strong>`,
           `Draw ${esc(fmtDate(draw.draw_date))} · hit on ${games.length} line${games.length > 1 ? 's' : ''} (game${games.length > 1 ? 's' : ''} ${games.join(', ')})${shared ? ` on our ${held}/${total} share` : ''}.`,
         ],
         ok: 'Bank it', cancel: 'Skip for now',
@@ -300,6 +305,8 @@ ${section('email', 'Email log', `
   // ----- Ticket blocks: one block per physical ticket bought for the draw -----
   const blocksEl = $('ticketBlocks');
   let blocks = []; // [{ text, held, total }]
+  /** Game of the draw selected in the ticket editor. */
+  const selectedType = () => (draws.find((x) => x.draw.id === val('ticketDraw'))?.draw.game_type) || 'powerball';
 
   const blocksFromDraw = (d) => {
     if (!d || !d.games || !d.games.length) return [{ text: '', held: 1, total: 1 }];
@@ -333,8 +340,8 @@ ${section('email', 'Email log', `
         <input type="file" accept="image/*" capture="environment" multiple class="visually-hidden" data-scan-file aria-label="Scan ticket photos">
         <button type="button" class="btn small ghost" data-scan-btn style="margin:0 0 10px">${icon('camera')} Scan ticket photos</button>
         <p class="msg" data-scan-msg></p>
-        <label>Games, one per line <span class="hint">Mains then the Powerball last. 7 mains standard, 8 to 20 for a System entry. PowerHit: mains then <code>PH</code>.</span></label>
-        <textarea data-games class="mono" rows="5" placeholder="4 11 17 22 31 40 2 7">${esc(b.text)}</textarea>
+        <label>${esc(gameFor(selectedType()).label)} games, one per line <span class="hint">${lineHint(selectedType())}</span></label>
+        <textarea data-games class="mono" rows="5" placeholder="${linePlaceholder(selectedType())}">${esc(b.text)}</textarea>
         <label>Share of this ticket <span class="hint">1 of 1 for our own ticket, 1 of 15 for a Lott syndicate share.</span></label>
         <div class="grid-2">
           <div><input data-held type="number" min="1" step="1" inputmode="numeric" value="${b.held}" aria-label="Shares held"></div>
@@ -381,17 +388,18 @@ ${section('email', 'Email log', `
     const d = selectedDraw();
     const warn = $('drawWarn');
     if (!drawHasResults(d)) { warn.classList.add('hidden'); warn.innerHTML = ''; return; }
-    const next = nextThursdayIso();
-    const exists = draws.some((x) => x.draw.draw_date === next);
+    const type = d.draw.game_type || 'powerball';
+    const next = nextDrawDateIso(type);
+    const exists = draws.some((x) => x.draw.draw_date === next && (x.draw.game_type || 'powerball') === type);
     warn.classList.remove('hidden');
     warn.innerHTML = `${esc(fmtDate(d.draw.draw_date))} already has results. This is last week's ticket. ` +
       (exists
         ? `For this week pick ${esc(fmtDate(next))} in the Draw list above.`
-        : `For this week's ticket create the next draw first.<button type="button" class="btn small" id="createNextDrawBtn">Create draw for ${esc(fmtDate(next))}</button>`);
+        : `For this week's ticket create the next draw first.<button type="button" class="btn small" id="createNextDrawBtn">Create ${esc(gameFor(type).label)} draw for ${esc(fmtDate(next))}</button>`);
     const btn = $('createNextDrawBtn');
     if (btn) onTap(btn, async () => {
       try {
-        await api('/admin/draws', { method: 'POST', body: { draw_date: next } });
+        await api('/admin/draws', { method: 'POST', body: { draw_date: next, game_type: type } });
         render();
       } catch (e) { toast(e.message, { error: true }); }
     });
@@ -473,9 +481,21 @@ ${section('email', 'Email log', `
     } catch (e) { toast(e.message, { error: true }); }
   }));
 
+  $('ndGame').addEventListener('change', () => { $('ndDate').value = nextDrawDateIso(val('ndGame')); });
   on('ndBtn', () => act('ndMsg',
-    () => api('/admin/draws', { method: 'POST', body: { draw_date: val('ndDate') } }),
-    () => 'Draw created. It is now selected below, enter the ticket under it.'));
+    () => api('/admin/draws', { method: 'POST', body: { draw_date: val('ndDate'), game_type: val('ndGame') } }),
+    (o) => `${gameFor(o.draw?.game_type).label} draw created. It is now selected below, enter the ticket under it.`));
+
+  // Results box follows the selected draw's game.
+  const refreshResultsLabels = () => {
+    const d = draws.find((x) => x.draw.id === val('resultsDraw'));
+    const h = resultHint(d?.draw.game_type || 'powerball');
+    $('resultsLabel').textContent = h.label;
+    $('resultsHint').textContent = h.hint;
+    $('resultsNumbers').placeholder = h.placeholder;
+  };
+  $('resultsDraw').addEventListener('change', refreshResultsLabels);
+  refreshResultsLabels();
 
   // Scan ticket photos: downscale client-side, send to the server, PRE-FILL
   // the games editor. A scan never saves anything by itself. Each scan
@@ -496,7 +516,7 @@ ${section('email', 'Email log', `
         const base64 = await photoToBase64(files[i]);
         const out = await api('/admin/tickets/scan', {
           method: 'POST',
-          body: { image: base64, media_type: 'image/jpeg' },
+          body: { image: base64, media_type: 'image/jpeg', game_type: selectedType() },
         });
         const existing = new Set(ta.value.split('\n').map((l) => l.trim()).filter(Boolean));
         for (const g of out.games) {
@@ -526,10 +546,16 @@ ${section('email', 'Email log', `
       if (!(b.held >= 1 && b.total >= 1 && b.held <= b.total)) throw new Error(`${label}share must be like 1 of 15. Held can't exceed total.`);
       const lines = b.text.split('\n').map((l) => l.trim()).filter(Boolean);
       if (lines.length === 0) throw new Error(`${label}add at least one game line${blocks.length > 1 ? ', or remove the empty ticket' : ''}`);
+      const type = selectedType();
       for (const l of lines) {
         if (parseShareHeader(l)) continue;
-        const g = parseGameLine(l);
-        if (!g) throw new Error(`${label}"${l}": each line is 7 mains (or 8 to 20 for a System entry) then the Powerball last`);
+        const g = parseGameLine(l, { type });
+        if (!g) {
+          const gm = gameFor(type);
+          throw new Error(hasPowerball(type)
+            ? `${label}"${l}": each line is 7 mains (or 8 to 20 for a System entry) then the Powerball last`
+            : `${label}"${l}": each ${gm.label} line is ${gm.mains} numbers from 1 to ${gm.max} (${gm.mains + 1} to ${gm.systemMax} for a System entry)`);
+        }
         games.push({ ...g, shares_held: b.held, shares_total: b.total });
       }
     });
@@ -581,19 +607,24 @@ ${section('email', 'Email log', `
 
   on('resultsBtn', () => act('resultsMsg',
     async () => {
-      const parsed = parseGameLine(val('resultsNumbers'), { exactMains: 7 });
-      if (!parsed) throw new Error('Enter exactly 8 numbers: 7 mains then the Powerball');
-      const divisions = parseDividends(val('resultsDividends'));
-      if (divisions === null) throw new Error('Could not read the dividends. Paste the "Division 1 … $amount" list as shown on the Lott, or leave it blank.');
       const drawId = val('resultsDraw');
       const d = draws.find((x) => x.draw.id === drawId);
+      const type = d?.draw.game_type || 'powerball';
+      const parsed = parseResultLine(type, val('resultsNumbers'));
+      if (!parsed) {
+        const gm = gameFor(type);
+        throw new Error(hasPowerball(type) ? 'Enter exactly 8 numbers: 7 winning numbers then the Powerball'
+          : `Enter exactly ${gm.mains + gm.extra.count} numbers: ${gm.mains} winning numbers then the ${gm.extra.count} ${gm.extra.label} numbers`);
+      }
+      const divisions = parseDividends(val('resultsDividends'));
+      if (divisions === null) throw new Error('Could not read the dividends. Paste the "Division 1 … $amount" list as shown on the Lott, or leave it blank.');
       if (d && d.result) {
         const ok = await confirmSheet('Overwrite the saved result?', `${fmtDate(d.draw.draw_date)} already has numbers entered. Saving again recomputes every match.`, { ok: 'Overwrite' });
         if (!ok) throw new Error('Not saved');
       }
       const out = await api('/admin/results', {
         method: 'POST',
-        body: { draw_id: drawId, numbers: parsed.numbers, powerball: parsed.powerball, divisions },
+        body: { draw_id: drawId, numbers: parsed.numbers, powerball: parsed.powerball, extras: parsed.extras, divisions },
       });
       const confirmed = new Set(out.confirmedGames || []);
       const unconfirmed = (out.winners || []).filter((w) => !confirmed.has(w.gameIndex));

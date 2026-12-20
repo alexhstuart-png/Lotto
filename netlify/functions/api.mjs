@@ -17,7 +17,8 @@ import {
   validateGame, validateResult, validateEmail, validateName,
   validateCents, validateDate, validateUuid,
 } from '../../lib/validate.mjs';
-import { matchTicket, matchGame } from '../../lib/matching.mjs';
+import { matchGame } from '../../lib/matching.mjs';
+import { gameFor, normalizeGameType, drawDayOk, validateGameFor, validateResultFor, matchTicketFor } from '../../lib/games.mjs';
 import { chargeMembersForDraw, ticketCostDeltaCents } from '../../lib/ledger.mjs';
 import { saveResultsAndProcess } from '../../lib/results-pipeline.mjs';
 import { sendEmail, ticketPublishedEmail, announceWinEmail, inviteEmail, announcementEmail, personaFrom } from '../../lib/email.mjs';
@@ -110,7 +111,7 @@ function assembleDrawDetail(draw, { ticket, games, result, winnings }) {
   let matching = null;
   let estimate = null;
   if (result && games.length > 0) {
-    matching = matchTicket(games, { numbers: result.numbers, powerball: result.powerball });
+    matching = matchTicketFor(draw.game_type, games, result);
     // Estimate from the draw's OFFICIAL published dividends (never a guess).
     if (matching.hasWinner) {
       const shareByGame = new Map(games.map((g) => [g.game_index, {
@@ -129,7 +130,7 @@ function assembleDrawDetail(draw, { ticket, games, result, winnings }) {
     } : null,
     games,
     result: result ? {
-      numbers: result.numbers, powerball: result.powerball,
+      numbers: result.numbers, powerball: result.powerball, extras: result.extras ?? null,
       source: result.source, divisions: result.divisions,
     } : null,
     matching,
@@ -395,15 +396,16 @@ async function adminCreateDraw(session, req) {
   const body = await readBody(req);
   const drawDate = validateDate(body.draw_date);
   if (!drawDate) return err('draw_date (YYYY-MM-DD) required');
-  // Powerball draws are Thursday nights.
-  const dow = new Date(drawDate + 'T00:00:00Z').getUTCDay();
-  if (dow !== 4) return err('Powerball draws are on Thursdays — pick a Thursday date');
+  // Any supported game, on a night it is actually drawn.
+  const gameType = normalizeGameType(body.game_type);
+  const game = gameFor(gameType);
+  if (!drawDayOk(gameType, drawDate)) return err(`${game.label} is drawn on ${game.dayText} — pick a matching date`);
   const drawNumber = body.draw_number === undefined || body.draw_number === null
     ? null : validateCents(body.draw_number, { max: 100000 });
   const { data, error } = await supabase().from(T('draws'))
-    .insert({ draw_date: drawDate, draw_number: drawNumber }).select().single();
-  if (error) return err(error.code === '23505' ? 'A draw for that date already exists' : 'Could not create draw');
-  await auditLog({ actorId: session.memberId, action: 'draw_created', entity: 'draws', entityId: data.id, details: { drawDate } });
+    .insert({ draw_date: drawDate, draw_number: drawNumber, game_type: gameType }).select().single();
+  if (error) return err(error.code === '23505' ? `A ${game.label} draw for that date already exists` : 'Could not create draw');
+  await auditLog({ actorId: session.memberId, action: 'draw_created', entity: 'draws', entityId: data.id, details: { drawDate, gameType } });
   return json({ draw: data }, 201);
 }
 
@@ -455,9 +457,11 @@ async function adminSaveTicket(session, req) {
   if (!Array.isArray(body.games) || body.games.length < 1 || body.games.length > 50) {
     return err('A ticket needs between 1 and 50 games');
   }
+  const draw = must(await supabase().from(T('draws')).select('*').eq('id', drawId).maybeSingle());
+  if (!draw) return err('Draw not found', 404);
   const games = [];
   for (let i = 0; i < body.games.length; i++) {
-    const v = validateGame(body.games[i]);
+    const v = validateGameFor(draw.game_type, body.games[i]);
     if (!v.ok) return err(`Game ${i + 1}: ${v.error}`);
     // A line may carry its own share (typed under a "share 1 of 15" header
     // in the editor); otherwise it takes the ticket's default share.
@@ -469,8 +473,6 @@ async function adminSaveTicket(session, req) {
       shares_held: gs.held, shares_total: gs.total,
     });
   }
-  const draw = must(await supabase().from(T('draws')).select('*').eq('id', drawId).maybeSingle());
-  if (!draw) return err('Draw not found', 404);
 
   let ticket = must(await supabase().from(T('tickets')).select('*').eq('draw_id', drawId).maybeSingle());
   // A draw that already has results is LAST week's. Typing this week's
@@ -578,7 +580,7 @@ async function sendTicketEmails({ draw, ticket, games, settings, allMembers }) {
   let emailed = 0;
   for (const m of audience) {
     const tpl = ticketPublishedEmail({
-      persona: personaFrom(settings),
+      persona: personaFrom(settings), gameType: draw.game_type,
       memberName: m.name, drawDate: draw.draw_date, games,
       costCents: ticket.cost_cents, kittyCents: kitty,
       balanceCents: balances.get(m.id) ?? 0,
@@ -712,7 +714,9 @@ async function adminEnterResults(session, req) {
   const body = await readBody(req);
   const drawId = validateUuid(body.draw_id);
   if (!drawId) return err('draw_id required');
-  const v = validateResult({ numbers: body.numbers, powerball: body.powerball });
+  const draw = must(await supabase().from(T('draws')).select('id, game_type').eq('id', drawId).maybeSingle());
+  if (!draw) return err('Draw not found', 404);
+  const v = validateResultFor(draw.game_type, { numbers: body.numbers, powerball: body.powerball, extras: body.extras });
   if (!v.ok) return err(v.error);
   // Optional official dividends (dollars per division, as published by the
   // Lott). When present, winning lines whose division has a dividend are
@@ -721,7 +725,7 @@ async function adminEnterResults(session, req) {
   if (!dv.ok) return err(dv.error);
   const { divisions } = dv;
   const outcome = await saveResultsAndProcess({
-    drawId, numbers: v.numbers, powerball: v.powerball, divisions,
+    drawId, numbers: v.numbers, powerball: v.powerball, extras: v.extras, divisions,
     actorId: session.memberId,
   });
   return json(outcome);
@@ -829,7 +833,7 @@ async function adminAnnounceWin(session, req) {
   let emailed = 0;
   for (const m of members) {
     const tpl = announceWinEmail({
-      persona,
+      persona, gameLabel: gameFor(draw.game_type).label,
       memberName: m.name, drawDate: draw.draw_date, division: winning.division,
       amountCents: winning.amount_cents, addedToKitty: winning.added_to_kitty,
     });

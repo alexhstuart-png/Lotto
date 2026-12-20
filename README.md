@@ -1,6 +1,6 @@
 # Work Lotto Syndicate
 
-A mobile-first web app for running a workplace **Thursday night Powerball**
+A mobile-first web app for running a workplace **lotto** (Powerball, Saturday Lotto, Oz Lotto, Set for Life or Millionaire Medley)
 syndicate: shared ticket, per-member ledger balances, kitty tracking,
 results entry with automatic matching and ball highlighting, and email
 notifications.

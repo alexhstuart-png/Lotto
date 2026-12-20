@@ -14,7 +14,7 @@ test('persona defaults to the founder and reads settings when set', () => {
 test('every email is written in the host persona', () => {
   const persona = personaFrom({ host_name: 'Harley', host_title: 'The Winning Wombat', host_emoji: '🏆' });
   const t = ticketPublishedEmail({ memberName: 'Jake', drawDate: '2026-12-17', games, costCents: 25200, kittyCents: 100000, persona });
-  assert.match(t.subject, /^🏆 THE WINNING WOMBAT — the numbers are in/);
+  assert.match(t.subject, /^🏆 THE WINNING WOMBAT — Powerball numbers are in/);
   assert.match(t.html, /it's <strong[^>]*>The Winning Wombat<\/strong> here\. 🏆/);
   assert.match(t.html, /Harley aka the Winning Wombat/);
   assert.doesNotMatch(t.html, /Lotto Lord/);

@@ -5,7 +5,7 @@ import {
   esc, money, moneyShort, moneyTile, fmtDate, fmtShort, fmtDateTime, icon, masthead, skeleton,
   emptyCard, errorCard, toast, reducedMotion, onTap, pagedRows, bindMore,
 } from './ui.js';
-import { stamp, statusText, officialStrip, winnerCallouts, receipt, miniBalls } from './ticket.js';
+import { stamp, statusText, officialStrip, winnerCallouts, receipt, miniBalls, gameFor } from './ticket.js';
 
 const app = document.getElementById('app');
 const nav = document.getElementById('bottomNav');
@@ -203,7 +203,7 @@ const balanceClass = (cents) => (cents <= 0 ? 'low' : cents <= LOW_BALANCE_CENTS
 const drawsCovered = (balance, weekly) => {
   if (!weekly || weekly <= 0) return '';
   const n = Math.floor(balance / weekly);
-  if (n <= 0) return 'Top up before Thursday';
+  if (n <= 0) return 'Top up before the next draw';
   return `${n} draw${n === 1 ? '' : 's'} covered`;
 };
 const edition = (d) => (d ? `${d.draw.draw_number ? `Draw ${d.draw.draw_number}<br>` : ''}${esc(fmtDate(d.draw.draw_date))}` : '');
@@ -218,11 +218,11 @@ views.home = async ({ stale }) => {
   const low = data.balance_cents <= LOW_BALANCE_CENTS;
   const thisWeek = d
     ? `<div class="card">
-        <h2>This week ${stamp(d.draw.status)}</h2>
-        ${d.result ? officialStrip(d.result) : '<p class="mute">Numbers come through Thursday night. Every line is checked once the admin enters them.</p>'}
+        <h2>${esc(gameFor(d.draw.game_type).label)} ${stamp(d.draw.status)}</h2>
+        ${d.result ? officialStrip(d.result, { type: d.draw.game_type }) : '<p class="mute">Numbers go up after the draw. Every line is checked once the admin enters them.</p>'}
       </div>
       ${winnerCallouts(d)}
-      ${d.ticket ? receipt(d, { print }) : emptyCard({ title: 'No ticket yet', text: "This week's ticket goes up once it's bought. Check back Thursday." })}`
+      ${d.ticket ? receipt(d, { print }) : emptyCard({ title: 'No ticket yet', text: "This week's ticket goes up once it's bought. Check back on draw day." })}`
     : emptyCard({ title: 'No draws yet', text: 'The first draw shows here once the admin creates it.' });
 
   app.innerHTML = masthead(edition(d)) + `
@@ -238,7 +238,7 @@ views.home = async ({ stale }) => {
         <div class="sub">${esc(drawsCovered(data.balance_cents, data.weekly_charge_cents))}</div>
       </div>
     </div>
-    ${low ? `<div class="card alert"><p>Your balance is ${money(data.balance_cents)}. Top up before Thursday to stay in the draw. The weekly ticket is ${money(data.weekly_charge_cents)}.</p></div>` : ''}
+    ${low ? `<div class="card alert"><p>Your balance is ${money(data.balance_cents)}. Top up before the next draw to stay in. The weekly ticket is ${money(data.weekly_charge_cents)}.</p></div>` : ''}
     ${thisWeek}
     ${members.length ? `
     <div class="card">
@@ -261,7 +261,7 @@ views.ticket = async ({ stale }) => {
   app.innerHTML = masthead(edition(d)) + `
     <div class="card">
       <h2>${esc(fmtDate(d.draw.draw_date))} ${stamp(d.draw.status)}</h2>
-      ${d.result ? officialStrip(d.result) : '<p class="mute">Results go up once the admin enters the winning numbers after the draw. Your hits fill in automatically.</p>'}
+      ${d.result ? officialStrip(d.result, { type: d.draw.game_type }) : '<p class="mute">Results go up once the admin enters the winning numbers after the draw. Your hits fill in automatically.</p>'}
     </div>
     ${winnerCallouts(d)}
     ${d.ticket ? receipt(d) : emptyCard({ title: 'No ticket yet', text: "This week's ticket goes up once it's bought." })}

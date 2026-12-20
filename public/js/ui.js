@@ -58,7 +58,7 @@ export const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: r
 
 export const masthead = (edition = '') => `
   <header class="masthead">
-    <div class="t">Work Lotto<em>Thursday Powerball</em></div>
+    <div class="t">Work Lotto<em>Syndicate</em></div>
     ${edition ? `<div class="edition">${edition}</div>` : ''}
   </header>`;
 

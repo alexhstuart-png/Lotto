@@ -16,17 +16,43 @@ export const stamp = (status) => {
   return `<span class="stamp ${cls}">${esc(label)}</span>`;
 };
 
-// What each Powerball division needs, shown when asking for prize amounts.
-export const DIVISION_RULES = {
-  1: '7 winning numbers + Powerball',
-  2: '7 winning numbers',
-  3: '6 winning numbers + Powerball',
-  4: '6 winning numbers',
-  5: '5 winning numbers + Powerball',
-  6: '4 winning numbers + Powerball',
-  7: '5 winning numbers',
-  8: '3 winning numbers + Powerball',
-  9: '2 winning numbers + Powerball',
+// The games the syndicate can play (mirror of lib/games.mjs): line shape,
+// what the draw adds, draw nights and what each division needs.
+export const GAMES = {
+  powerball: { label: 'Powerball', mains: 7, systemMax: 20, max: 35, extra: { label: 'Powerball', short: 'PB', count: 1 }, days: [4], dayText: 'Thursday',
+    divisions: { 1: '7 winning numbers + Powerball', 2: '7 winning numbers', 3: '6 winning numbers + Powerball', 4: '6 winning numbers', 5: '5 winning numbers + Powerball', 6: '4 winning numbers + Powerball', 7: '5 winning numbers', 8: '3 winning numbers + Powerball', 9: '2 winning numbers + Powerball' } },
+  setforlife: { label: 'Set for Life', mains: 7, systemMax: 15, max: 44, extra: { label: 'bonus', short: 'B', count: 2 }, days: [0, 1, 2, 3, 4, 5, 6], dayText: 'any night',
+    divisions: { 1: '7 winning numbers', 2: '6 winning numbers + 1 bonus', 3: '6 winning numbers', 4: '5 winning numbers + 1 bonus', 5: '5 winning numbers', 6: '4 winning numbers + 1 bonus', 7: '4 winning numbers', 8: '3 winning numbers + 1 bonus' } },
+  saturday: { label: 'Saturday Lotto', mains: 6, systemMax: 20, max: 45, extra: { label: 'supplementary', short: 'S', count: 2 }, days: [6], dayText: 'Saturday',
+    divisions: { 1: '6 winning numbers', 2: '5 winning numbers + 1 supplementary', 3: '5 winning numbers', 4: '4 winning numbers', 5: '3 winning numbers + 1 supplementary', 6: '3 winning numbers' } },
+  medley: { label: 'Millionaire Medley', mains: 6, systemMax: 20, max: 45, extra: { label: 'supplementary', short: 'S', count: 2 }, days: [1, 3, 5], dayText: 'Monday, Wednesday or Friday',
+    divisions: { 1: '6 winning numbers', 2: '5 winning numbers + 1 supplementary', 3: '5 winning numbers', 4: '4 winning numbers', 5: '3 winning numbers + 1 supplementary', 6: '1 or 2 winning numbers + 2 supplementary' } },
+  ozlotto: { label: 'Oz Lotto', mains: 7, systemMax: 20, max: 47, extra: { label: 'supplementary', short: 'S', count: 3 }, days: [2], dayText: 'Tuesday',
+    divisions: { 1: '7 winning numbers', 2: '6 winning numbers + 1 supplementary', 3: '6 winning numbers', 4: '5 winning numbers + 1 supplementary', 5: '5 winning numbers', 6: '4 winning numbers', 7: '3 winning numbers + 1 supplementary' } },
+};
+export const gameFor = (t) => GAMES[t] || GAMES.powerball;
+export const hasPowerball = (t) => gameFor(t) === GAMES.powerball;
+export const DIVISION_RULES = GAMES.powerball.divisions; // kept for older callers
+export const divisionText = (type, division) => gameFor(type).divisions[division] || '';
+/** ISO date of the next night this game is drawn, on or after `from`. */
+export const nextDrawDateIso = (type, from = new Date()) => {
+  const days = gameFor(type).days;
+  const d = new Date(from.getFullYear(), from.getMonth(), from.getDate());
+  for (let i = 0; i < 8 && !days.includes(d.getDay()); i++) d.setDate(d.getDate() + 1);
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+};
+/** "7 numbers 1-35 then the Powerball" style hint for an editor. */
+export const lineHint = (type) => {
+  const g = gameFor(type);
+  if (hasPowerball(type)) return 'Mains then the Powerball last. 7 mains standard, 8 to 20 for a System entry. PowerHit: mains then <code>PH</code>.';
+  return `${g.mains} numbers from 1 to ${g.max}, space separated. ${g.mains + 1} to ${g.systemMax} numbers for a System entry.`;
+};
+export const linePlaceholder = (type) => (hasPowerball(type) ? '4 11 17 22 31 40 2 7' : gameFor(type).mains === 6 ? '3 9 18 24 31 45' : '2 7 14 23 30 38 44');
+/** What the results box wants for this game. */
+export const resultHint = (type) => {
+  const g = gameFor(type);
+  if (hasPowerball(type)) return { label: '7 winning numbers + Powerball', hint: 'Space separated, Powerball last', placeholder: '4 8 17 22 31 33 34 7' };
+  return { label: `${g.mains} winning numbers + ${g.extra.count} ${g.extra.label}`, hint: `Space separated, the ${g.extra.count} ${g.extra.label} numbers last`, placeholder: g.mains === 6 ? '3 9 18 24 31 45 7 12' : '2 7 14 23 30 38 44 9 21' };
 };
 
 // ---------- shares ----------
@@ -63,32 +89,40 @@ export const applyShare = (cents, held, total) => (!total || total <= 1 ? cents 
 const ball = (n, cls = '') => `<span class="n${cls ? ' ' + cls : ''}">${pad2(n)}</span>`;
 
 /** One game line on the receipt. Hits fill with ink; a hit Powerball fills red. */
-export function gameLine(game, match, { index = null } = {}) {
+export function gameLine(game, match, { index = null, type = 'powerball' } = {}) {
   const matched = new Set(match ? match.matchedNumbers : []);
-  const balls = game.numbers.map((n) => ball(n, matched.has(n) ? 'hit' : '')).join('');
+  const extras = new Set(match ? (match.matchedExtras || []) : []);
+  const balls = game.numbers.map((n) => ball(n, matched.has(n) ? 'hit' : extras.has(n) ? 'pb hit' : '')).join('');
   const pbHit = match && match.powerballMatched;
-  const pb = game.powerhit
-    ? `<span class="n pb ph${pbHit ? ' hit' : ''}">PH</span>`
-    : ball(game.powerball, `pb${pbHit ? ' hit' : ''}`);
+  const pbGame = game.powerhit || (game.powerball !== null && game.powerball !== undefined);
+  const pb = !pbGame ? ''
+    : game.powerhit
+      ? `<span class="n pb ph${pbHit ? ' hit' : ''}">PH</span>`
+      : ball(game.powerball, `pb${pbHit ? ' hit' : ''}`);
   let count = '';
   if (match) {
     const hot = match.isWinner || match.matchCount >= 3;
-    const txt = match.isWinner && match.division ? `DIV ${match.division}` : `${match.matchCount}${match.powerballMatched ? '+PB' : ''}`;
+    const extraTag = match.powerballMatched ? '+PB' : match.extraCount ? `+${match.extraCount}${gameFor(type).extra.short}` : '';
+    const txt = match.isWinner && match.division ? `DIV ${match.division}` : `${match.matchCount}${extraTag}`;
     count = `<span class="cnt${hot ? ' hot' : ''}">${txt}</span>`;
   }
-  const sys = game.numbers.length > 7;
+  const sys = game.numbers.length > gameFor(type).mains;
   const idx = index ?? game.game_index;
   return `<div class="rl${match ? ' res' : ''}${sys ? ' sys' : ''}">
     <span class="g">${sys ? 'S' + game.numbers.length : pad2(idx)}</span>${balls}${pb}${count}
   </div>`;
 }
 
-export function officialStrip(result, { label = 'Official numbers' } = {}) {
+export function officialStrip(result, { label = 'Official numbers', type = 'powerball' } = {}) {
   if (!result) return '';
   const balls = result.numbers.map((n) => ball(n, 'hit')).join('');
+  const extras = result.powerball !== null && result.powerball !== undefined
+    ? ball(result.powerball, 'pb hit')
+    : (result.extras || []).map((n) => ball(n, 'pb hit')).join('');
+  const extraLab = result.powerball !== null && result.powerball !== undefined ? '' : (result.extras || []).length ? `<span class="lab">${esc(gameFor(type).extra.label)}</span>` : '';
   return `<div class="off">
     <span class="lab">${esc(label)}</span>
-    ${balls}${ball(result.powerball, 'pb hit')}
+    ${balls}${extraLab}${extras}
     ${result.source === 'manual' ? '<span class="note">Entered by the admin from the Lott.</span>' : ''}
   </div>`;
 }
@@ -112,7 +146,7 @@ export function winnerCallouts(detail) {
         : 'Prize to be confirmed once the dividend is published';
     return `<div class="win-line">${icon('trophy')}
       <div><b>Game ${pad2(w.gameIndex)}${w.division ? ` · Division ${w.division}` : ''}</b>
-      <span class="s">${w.matchCount} numbers${w.powerballMatched ? ' + Powerball' : ''} · ${esc(detailTxt)}</span></div>
+      <span class="s">${w.matchCount} numbers${w.powerballMatched ? ' + Powerball' : w.extraCount ? ` + ${w.extraCount} ${gameFor(detail.draw.game_type).extra.label}` : ''} · ${esc(detailTxt)}</span></div>
     </div>`;
   }).join('');
 
@@ -158,7 +192,7 @@ export function receipt(detail, { print = false } = {}) {
     const divider = mixed && key !== lastShare
       ? `<div class="divider">Ticket ${++blockNo} · ${isShared(sh.held, sh.total) ? `${sh.held}/${sh.total} syndicate share` : 'Full ticket'}</div>` : '';
     lastShare = key;
-    return divider + gameLine(g, matchById.get(g.game_index) || null);
+    return divider + gameLine(g, matchById.get(g.game_index) || null, { type: detail.draw.game_type });
   }).join('');
   const groups = shareGroups(detail.games, detail.ticket);
   const headShare = mixed ? 'Mixed shares' : shareLabel(groups[0]?.held ?? detail.ticket.shares_held, groups[0]?.total ?? detail.ticket.shares_total);
@@ -167,9 +201,10 @@ export function receipt(detail, { print = false } = {}) {
   const foot = checked
     ? [`Checked against the official result`, wins ? `${wins} win${wins > 1 ? 's' : ''}` : 'No win']
     : ['Not yet drawn', 'Good luck'];
-  const sys = detail.games.some((g) => g.numbers.length > 7);
+  const game = gameFor(detail.draw.game_type);
+  const sys = detail.games.some((g) => g.numbers.length > game.mains);
   return `<section class="receipt${print ? ' print' : ''}" aria-label="This week's ticket">
-    <div class="rh"><div class="big">Powerball</div>
+    <div class="rh"><div class="big">${esc(game.label)}</div>
       <div class="sm">${esc(fmtDate(detail.draw.draw_date))}${detail.draw.draw_number ? ` · Draw ${detail.draw.draw_number}` : ''}</div></div>
     <div class="meta"><span>${detail.games.length} game${detail.games.length === 1 ? '' : 's'}${sys ? ' · Sys' : ''}</span><span>${esc(headShare)}</span><span>${money(detail.ticket.cost_cents)}</span></div>
     ${lines}
@@ -183,8 +218,15 @@ export function receipt(detail, { print = false } = {}) {
 // A line is the mains then the Powerball last: 8 numbers for a standard
 // game (7+PB), 9-21 for a System 8-20 entry. A trailing "PH" instead of a
 // Powerball marks a PowerHit (plays all 20 Powerballs).
-export function parseGameLine(line, { exactMains = null } = {}) {
+export function parseGameLine(line, { exactMains = null, type = 'powerball' } = {}) {
   const tokens = line.trim().split(/[\s,:+]+/).filter(Boolean);
+  if (!hasPowerball(type)) {
+    // Saturday Lotto, Oz Lotto, Set for Life, Medley: just the numbers.
+    const g = gameFor(type);
+    const nums = tokens.map(Number);
+    if (nums.length < g.mains || nums.length > g.systemMax || nums.some((n) => !Number.isInteger(n))) return null;
+    return { numbers: nums, powerball: null, powerhit: false };
+  }
   if (tokens.length < 2) return null;
   const last = tokens[tokens.length - 1];
   const powerhit = /^ph$/i.test(last) || /^powerhit$/i.test(last);
@@ -199,7 +241,26 @@ export function parseGameLine(line, { exactMains = null } = {}) {
   return { numbers: mains, powerball: pb, powerhit: false };
 }
 
-export const gameToLine = (g) => g.numbers.join(' ') + ' ' + (g.powerhit ? 'PH' : g.powerball);
+export const gameToLine = (g) => (g.powerhit ? g.numbers.join(' ') + ' PH'
+  : g.powerball === null || g.powerball === undefined ? g.numbers.join(' ')
+    : g.numbers.join(' ') + ' ' + g.powerball);
+
+/**
+ * The official result typed as one line: Powerball = 7 winning + PB last;
+ * other games = winning numbers then their bonus/supplementary numbers.
+ * @returns {{numbers:number[], powerball:number|null, extras:number[]|null}|null}
+ */
+export function parseResultLine(type, text) {
+  const nums = String(text || '').trim().split(/[\s,:+]+/).filter(Boolean).map(Number);
+  if (nums.some((n) => !Number.isInteger(n))) return null;
+  const g = gameFor(type);
+  if (hasPowerball(type)) {
+    if (nums.length !== 8) return null;
+    return { numbers: nums.slice(0, 7), powerball: nums[7], extras: null };
+  }
+  if (nums.length !== g.mains + g.extra.count) return null;
+  return { numbers: nums.slice(0, g.mains), powerball: null, extras: nums.slice(g.mains) };
+}
 
 /** "share 1 of 15", "1/15" or "full" header lines in the games editor. */
 export const parseShareHeader = (line) => {

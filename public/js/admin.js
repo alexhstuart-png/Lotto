@@ -78,7 +78,8 @@ export default async function adminView(app, { stale }) {
     results: activeDraw ? (activeDraw.result ? ['Latest draw entered'] : ['Latest draw needs numbers', true]) : [''],
     payments: owingCount ? [`${owingCount} out of credit`, true] : ['Everyone in credit'],
     winnings: linesNeedingAmount ? [`${linesNeedingAmount} line${linesNeedingAmount > 1 ? 's' : ''} need an amount`, true] : ['All lines banked'],
-    settings: [`${money(data.settings.weekly_charge_cents)} a week`],
+    announce: [`from ${data.settings.host_name || 'Stu'}, ${data.settings.host_title || 'Lotto Lord'}`],
+    settings: [`${money(data.settings.weekly_charge_cents)} a week · emails from ${data.settings.host_title || 'Lotto Lord'}`],
     kitty: [`${money(data.surplus_cents)} won and surplus`],
     email: [data.email_logs.length ? `last ${fmtShort(data.email_logs[0].sent_at.slice(0, 10))}` : 'none yet'],
   };
@@ -177,8 +178,29 @@ ${section('winnings', 'Confirm winnings', `
         <p class="note">Prize amounts are never guessed. Enter the amount from the Lott's results page. "Enter amounts for hit lines" asks once per division for the selected draw and banks every line.</p>
       </div>
     `)}
+${section('announce', 'Message members', `
+      <div class="card">
+        <p class="p">Send an email to every active member, written as <strong>${esc(data.settings.host_name || 'Stu')} aka ${esc(data.settings.host_title || 'Lotto Lord')}</strong>. Change who that is under Settings.</p>
+        <label for="annSubject">Subject</label>
+        <input id="annSubject" maxlength="120" placeholder="New boss in the burrow">
+        <label for="annMessage">Message <span class="hint">Blank line = new paragraph</span></label>
+        <textarea id="annMessage" rows="9" maxlength="4000" placeholder="G'day legends, …"></textarea>
+        <p class="msg" id="annMsg"></p>
+        <div class="btn-row">
+          <button type="button" class="btn small ghost" id="annHandoverBtn">Use the handover note</button>
+          <button type="button" class="btn small" id="annSendBtn">Send to all members</button>
+        </div>
+      </div>
+    `)}
 ${section('settings', 'Settings', `
       <div class="card">
+        <label for="setHostName">Emails come from <span class="hint">Name and title, e.g. Harley / The Winning Wombat. Signed off as "name aka title".</span></label>
+        <div class="grid-2">
+          <div><input id="setHostName" maxlength="40" placeholder="Name" value="${esc(data.settings.host_name || 'Stu')}"></div>
+          <div><input id="setHostTitle" maxlength="40" placeholder="Title" value="${esc(data.settings.host_title || 'Lotto Lord')}"></div>
+        </div>
+        <label for="setHostEmoji">Emoji for the subject line</label>
+        <input id="setHostEmoji" maxlength="8" value="${esc(data.settings.host_emoji || '👑')}" style="max-width:90px">
         <label for="setWeekly">Weekly charge ($)</label>
         <input id="setWeekly" type="number" step="0.01" min="0" inputmode="decimal" value="${(data.settings.weekly_charge_cents / 100).toFixed(2)}">
         <div class="field-row">
@@ -687,9 +709,41 @@ ${section('email', 'Email log', `
         weekly_charge_cents: dollars('setWeekly'),
         charge_on_publish: $('setCharge').checked,
         owing_threshold_cents: dollars('setThreshold'),
+        host_name: val('setHostName').trim(),
+        host_title: val('setHostTitle').trim(),
+        host_emoji: val('setHostEmoji').trim(),
       },
     }),
-    () => 'Settings saved'));
+    () => 'Settings saved — emails now come from ' + val('setHostName').trim() + ' aka ' + val('setHostTitle').trim()));
+
+  // Handover note: pre-written so the new host can send it in one tap.
+  const HANDOVER = {
+    subject: 'New boss in the burrow — The Winning Wombat has the tickets',
+    message: [
+      "G'day legends,",
+      "Harley here — though from this week you can call me The Winning Wombat. 🏆",
+      "The Lotto Lord has hung up his crown for a bit and gone on a well-earned breather, so he's handed me the keys to the syndicate. Same ticket, same kitty, same Thursday night dreams — just a new furry face running the show until he returns.",
+      "Nothing changes for you: $25 a week keeps you in, the app still shows your balance and the numbers, and the weekly email now comes from yours truly. If you've got a hot set of numbers, a complaint, or a wombat joke, I'm your man.",
+      "Pay up, stay in, and let's drag a Division 1 out of the burrow before the Lord gets back and takes the credit.",
+      'Onwards,',
+    ].join('\n\n'),
+  };
+  on('annHandoverBtn', () => {
+    $('annSubject').value = HANDOVER.subject;
+    $('annMessage').value = HANDOVER.message;
+    $('annMessage').focus();
+  });
+  on('annSendBtn', () => act('annMsg',
+    async () => {
+      const subject = val('annSubject').trim();
+      const message = val('annMessage').trim();
+      if (!subject || !message) throw new Error('Add a subject and a message first');
+      const n = data.members.filter((m) => m.is_active && m.notifications_enabled).length;
+      if (!(await confirmSheet('Send to all members?', `"${subject}" goes to ${n} member${n === 1 ? '' : 's'} now, signed ${data.settings.host_name || 'Stu'} aka ${data.settings.host_title || 'Lotto Lord'}.`, { ok: 'Send it' }))) throw new Error('Not sent');
+      return api('/admin/announce', { method: 'POST', body: { subject, message } });
+    },
+    (o) => `Sent to ${o.emailed} of ${o.recipients} member(s)`,
+    { rerender: false }));
 
   on('remindersBtn', () => act('setMsg',
     async () => {
